@@ -3,6 +3,7 @@
 import { Close } from "./icons";
 import type { ReactNode } from "react";
 import { Brackets } from "./Brackets";
+import { PixelButton } from "./Button";
 
 interface ChipProps {
   /** An icon or a small 16:9 thumbnail. */
@@ -19,15 +20,15 @@ export function Chip({ lead, children, onRemove, removeLabel = "Remove" }: ChipP
       {lead}
       <span className="min-w-0 py-1 pr-1">{children}</span>
       {onRemove && (
-        <button
-          type="button"
+        <PixelButton
+          data-tap="cut"
           onClick={onRemove}
           aria-label={removeLabel}
           title={removeLabel}
-          className="press grid size-8 flex-none place-items-center rounded-md text-ink-2 hover:bg-ground hover:text-ink"
+          className="grid size-8 flex-none place-items-center text-ink-2 hover:text-ink"
         >
           <Close className="icon" aria-hidden />
-        </button>
+        </PixelButton>
       )}
     </span>
   );

@@ -122,16 +122,132 @@ button {
   transition-timing-function: ease-out;
 }
 
-.btn {
+/*
+ * Pixel corners. --u is one pixel of the drawing. Three layers sit behind the content:
+ * the resting colour, the hover squares (a canvas) and a stepped outline.
+ */
+.pixel-btn,
+.pixel-frame {
+  --u: 2px;
+  --rest: transparent;
+  --edge: transparent;
+  --cut: polygon(
+    calc(var(--u) * 2) 0px,
+    calc(100% - var(--u) * 2) 0px,
+    calc(100% - var(--u) * 2) calc(var(--u) * 1),
+    calc(100% - var(--u) * 1) calc(var(--u) * 1),
+    calc(100% - var(--u) * 1) calc(var(--u) * 2),
+    100% calc(var(--u) * 2),
+    100% calc(100% - var(--u) * 2),
+    calc(100% - var(--u) * 1) calc(100% - var(--u) * 2),
+    calc(100% - var(--u) * 1) calc(100% - var(--u) * 1),
+    calc(100% - var(--u) * 2) calc(100% - var(--u) * 1),
+    calc(100% - var(--u) * 2) 100%,
+    calc(var(--u) * 2) 100%,
+    calc(var(--u) * 2) calc(100% - var(--u) * 1),
+    calc(var(--u) * 1) calc(100% - var(--u) * 1),
+    calc(var(--u) * 1) calc(100% - var(--u) * 2),
+    0px calc(100% - var(--u) * 2),
+    0px calc(var(--u) * 2),
+    calc(var(--u) * 1) calc(var(--u) * 2),
+    calc(var(--u) * 1) calc(var(--u) * 1),
+    calc(var(--u) * 2) calc(var(--u) * 1)
+  );
+  --ring: polygon(
+    evenodd,
+    calc(var(--u) * 2) 0px,
+    calc(100% - var(--u) * 2) 0px,
+    calc(100% - var(--u) * 2) calc(var(--u) * 1),
+    calc(100% - var(--u) * 1) calc(var(--u) * 1),
+    calc(100% - var(--u) * 1) calc(var(--u) * 2),
+    100% calc(var(--u) * 2),
+    100% calc(100% - var(--u) * 2),
+    calc(100% - var(--u) * 1) calc(100% - var(--u) * 2),
+    calc(100% - var(--u) * 1) calc(100% - var(--u) * 1),
+    calc(100% - var(--u) * 2) calc(100% - var(--u) * 1),
+    calc(100% - var(--u) * 2) 100%,
+    calc(var(--u) * 2) 100%,
+    calc(var(--u) * 2) calc(100% - var(--u) * 1),
+    calc(var(--u) * 1) calc(100% - var(--u) * 1),
+    calc(var(--u) * 1) calc(100% - var(--u) * 2),
+    0px calc(100% - var(--u) * 2),
+    0px calc(var(--u) * 2),
+    calc(var(--u) * 1) calc(var(--u) * 2),
+    calc(var(--u) * 1) calc(var(--u) * 1),
+    calc(var(--u) * 2) calc(var(--u) * 1),
+    calc(var(--u) * 2) 0px,
+    calc(var(--u) * 3) calc(var(--u) * 1),
+    calc(100% - var(--u) * 3) calc(var(--u) * 1),
+    calc(100% - var(--u) * 3) calc(var(--u) * 2),
+    calc(100% - var(--u) * 2) calc(var(--u) * 2),
+    calc(100% - var(--u) * 2) calc(var(--u) * 3),
+    calc(100% - var(--u) * 1) calc(var(--u) * 3),
+    calc(100% - var(--u) * 1) calc(100% - var(--u) * 3),
+    calc(100% - var(--u) * 2) calc(100% - var(--u) * 3),
+    calc(100% - var(--u) * 2) calc(100% - var(--u) * 2),
+    calc(100% - var(--u) * 3) calc(100% - var(--u) * 2),
+    calc(100% - var(--u) * 3) calc(100% - var(--u) * 1),
+    calc(var(--u) * 3) calc(100% - var(--u) * 1),
+    calc(var(--u) * 3) calc(100% - var(--u) * 2),
+    calc(var(--u) * 2) calc(100% - var(--u) * 2),
+    calc(var(--u) * 2) calc(100% - var(--u) * 3),
+    calc(var(--u) * 1) calc(100% - var(--u) * 3),
+    calc(var(--u) * 1) calc(var(--u) * 3),
+    calc(var(--u) * 2) calc(var(--u) * 3),
+    calc(var(--u) * 2) calc(var(--u) * 2),
+    calc(var(--u) * 3) calc(var(--u) * 2),
+    calc(var(--u) * 3) calc(var(--u) * 1)
+  );
   position: relative;
+  isolation: isolate;
+}
+.pixel-btn {
+  --fill: #cbdafb;
+}
+.pixel-frame {
+  --edge: var(--line);
+}
+.pixel-btn::before,
+.pixel-btn > canvas,
+.pixel-btn::after,
+.pixel-frame::after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.pixel-btn::before {
+  content: "";
+  z-index: -2;
+  background: var(--rest);
+  clip-path: var(--cut);
+}
+.pixel-btn > canvas {
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  clip-path: var(--cut);
+}
+.pixel-btn::after,
+.pixel-frame::after {
+  content: "";
+  background: var(--edge);
+  clip-path: var(--ring);
+}
+/* A chosen or disabled option has nothing more to offer on hover. */
+.pixel-btn[aria-checked="true"] > canvas,
+.pixel-btn:disabled > canvas {
+  display: none;
+}
+
+.btn {
+  --u: 3px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   flex: none;
-  min-height: 48px;
-  padding: 0 24px;
-  border-radius: var(--radius);
+  min-height: 52px;
+  padding: 0 26px;
   font-weight: 500;
   font-size: 17px;
   line-height: 1.2;
@@ -139,50 +255,39 @@ button {
   user-select: none;
 }
 .btn[data-size="m"] {
-  min-height: 40px;
-  padding: 0 16px;
+  min-height: 44px;
+  padding: 0 20px;
   font-size: 16px;
 }
-.btn > * {
-  position: relative;
-}
-.btn > canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border-radius: calc(var(--radius) - 1px);
-  pointer-events: none;
-}
 .btn-primary {
-  background: var(--blue);
+  --rest: var(--blue);
+  --fill: #0035ad;
+  --front: #1d49cb;
   color: #fff;
-}
-.btn-primary:hover:not(:disabled) {
-  background: #2a4bd0;
 }
 .btn-ink {
-  background: var(--ink);
+  --rest: var(--ink);
+  --fill: #0035ad;
+  --front: #14286b;
   color: #fff;
-}
-.btn-ink:hover {
-  background: #263242;
 }
 .btn-secondary {
-  border: 1px solid var(--ink);
+  --rest: var(--surface);
+  --edge: var(--ink);
+  --fill: var(--ink);
+  --front: #263a63;
   color: var(--ink);
-  overflow: hidden;
-}
-.btn-secondary[data-filled="true"] {
-  color: #fff;
-  transition: color var(--t-tap) linear var(--t-tap), transform var(--t-move) var(--spring);
 }
 .btn-quiet {
+  --u: 2px;
   color: var(--ink);
-  padding: 0 8px;
+  padding: 0 12px;
 }
-.btn-quiet:hover:not(:disabled) {
-  background: var(--ground);
+.btn-quiet[data-size="m"] {
+  padding: 0 12px;
+}
+:is(.btn-primary, .btn-ink, .btn-secondary)[data-filled="true"]:not(:disabled) {
+  color: var(--glow);
 }
 .btn:disabled {
   opacity: 0.45;
@@ -196,14 +301,7 @@ button {
   flex: none;
   width: 40px;
   height: 40px;
-  border-radius: 8px;
   color: var(--ink);
-}
-.icon-btn:hover:not(:disabled) {
-  background: var(--ground);
-}
-.on-ground .icon-btn:hover:not(:disabled) {
-  background: var(--surface);
 }
 .icon-btn:disabled {
   opacity: 0.4;

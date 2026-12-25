@@ -16,10 +16,10 @@ type AsLink = Look & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & { h
 export function Button(props: AsButton | AsLink) {
   const variant = props.variant ?? "primary";
   const size = props.size ?? "l";
-  const className = `btn btn-${variant} press ${props.className ?? ""}`;
+  const className = `btn btn-${variant} pixel-btn press ${props.className ?? ""}`;
   const content = (
     <>
-      {variant === "secondary" && <SquareFill />}
+      <SquareFill />
       <span className="inline-flex items-center justify-center gap-2">{props.children}</span>
     </>
   );
@@ -40,6 +40,16 @@ export function Button(props: AsButton | AsLink) {
   );
 }
 
+/** Any other button: the same pixel shape and hover, with its own layout. */
+export function PixelButton({ className = "", children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button type="button" {...rest} className={`pixel-btn press ${className}`}>
+      <SquareFill />
+      {children}
+    </button>
+  );
+}
+
 interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   label: string;
   children: ReactNode;
@@ -47,8 +57,8 @@ interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 export function IconButton({ label, children, className = "", ...rest }: IconButtonProps) {
   return (
-    <button type="button" aria-label={label} title={label} {...rest} className={`icon-btn press ${className}`}>
+    <PixelButton aria-label={label} title={label} {...rest} className={`icon-btn ${className}`}>
       {children}
-    </button>
+    </PixelButton>
   );
 }

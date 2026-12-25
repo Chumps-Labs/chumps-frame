@@ -4,7 +4,7 @@ import { useRef, useState, type Ref } from "react";
 import { findLinks } from "@/api/mock/words";
 import type { Use } from "@/api/types";
 import type { Format, StyleId } from "@/presets/styles";
-import { Button } from "@/ui/Button";
+import { Button, PixelButton } from "@/ui/Button";
 import { GrowingText } from "@/ui/GrowingText";
 import { Images, LinkIcon, Plus, Video } from "@/ui/icons";
 import { Keycap } from "@/ui/Keycap";
@@ -44,7 +44,7 @@ interface ComposerProps {
   inputRef?: Ref<HTMLTextAreaElement>;
 }
 
-const ITEM = "press flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left font-medium hover:bg-ground";
+const ITEM = "flex min-h-11 w-full items-center gap-3 px-3 text-left font-medium";
 
 function AddMenu({ onFiles, onLink }: Pick<ComposerProps, "onFiles" | "onLink">) {
   const [asking, setAsking] = useState(false);
@@ -66,7 +66,7 @@ function AddMenu({ onFiles, onLink }: Pick<ComposerProps, "onFiles" | "onLink">)
         label="Add a reference"
         anchor="host"
         panelClassName="bottom-[calc(100%+8px)] left-0 w-[300px] max-w-full p-2"
-        triggerClassName="icon-btn press"
+        triggerClassName="icon-btn"
         trigger={<Plus className="icon" aria-hidden />}
       >
         {(close) =>
@@ -107,12 +107,11 @@ function AddMenu({ onFiles, onLink }: Pick<ComposerProps, "onFiles" | "onLink">)
             </form>
           ) : (
             <>
-              <button type="button" className={ITEM} onClick={() => setAsking(true)}>
+              <PixelButton className={ITEM} onClick={() => setAsking(true)}>
                 <LinkIcon className="icon" aria-hidden />
                 Add a link
-              </button>
-              <button
-                type="button"
+              </PixelButton>
+              <PixelButton
                 className={ITEM}
                 onClick={() => {
                   close();
@@ -121,9 +120,8 @@ function AddMenu({ onFiles, onLink }: Pick<ComposerProps, "onFiles" | "onLink">)
               >
                 <Video className="icon" aria-hidden />
                 Upload a video
-              </button>
-              <button
-                type="button"
+              </PixelButton>
+              <PixelButton
                 className={ITEM}
                 onClick={() => {
                   close();
@@ -132,7 +130,7 @@ function AddMenu({ onFiles, onLink }: Pick<ComposerProps, "onFiles" | "onLink">)
               >
                 <Images className="icon" aria-hidden />
                 Upload images
-              </button>
+              </PixelButton>
             </>
           )
         }
@@ -205,11 +203,11 @@ export function Composer({
           <Segmented label="Format" options={FORMATS} value={format} onChange={onFormat} />
           <div className="ml-auto">
             {working ? (
-              <Button variant="ink" size="m" onClick={onStop}>
+              <Button variant="ink" size="m" data-tap="cut" onClick={onStop}>
                 Stop
               </Button>
             ) : (
-              <Button size="m" onClick={onSend} disabled={!ready || reading}>
+              <Button size="m" data-tap="snap" onClick={onSend} disabled={!ready || reading}>
                 Send
               </Button>
             )}

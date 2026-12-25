@@ -4,6 +4,7 @@ import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { Brackets } from "./Brackets";
 import { EASE, gsap, reducedMotion, T } from "./motion";
 import { tap } from "./sound";
+import { SquareFill } from "./SquareFill";
 
 interface StyleTileProps {
   name: string;
@@ -67,10 +68,11 @@ export function StyleTile({ name, art, selected, onSelect, size = "l", bar = fal
       aria-checked={selected}
       tabIndex={selected ? 0 : -1}
       onClick={onSelect}
-      className={`press relative flex min-w-0 flex-col items-center gap-2 rounded-lg text-center ${
+      className={`pixel-btn press flex min-w-0 flex-col items-center gap-2 text-center ${
         size === "l" ? "px-2 pt-5 pb-3" : "p-2"
       }`}
     >
+      <SquareFill />
       {bar && (
         <span
           aria-hidden

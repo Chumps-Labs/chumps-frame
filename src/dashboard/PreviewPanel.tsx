@@ -8,7 +8,7 @@ import { Player, type PlayerHandle } from "@/film/Player";
 import { filmSeconds, restTime } from "@/film/timing";
 import type { Frame, Look } from "@/film/types";
 import { styleName } from "@/presets/styles";
-import { Button, IconButton } from "@/ui/Button";
+import { Button, IconButton, PixelButton } from "@/ui/Button";
 import { humanDate, humanDateInline } from "@/ui/dates";
 import { GrowingText } from "@/ui/GrowingText";
 import { Check, ChevronDown, Close } from "@/ui/icons";
@@ -29,7 +29,7 @@ function VersionMenu({ version }: { version: Version }) {
     <Popover
       label={`Version ${version.number}. Show all versions`}
       panelClassName="top-[calc(100%+4px)] left-0 max-h-80 w-72 overflow-y-auto p-2 scroll-thin"
-      triggerClassName="press inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-base font-medium hover:bg-ground"
+      triggerClassName="inline-flex min-h-10 items-center gap-1 px-2 text-base font-medium"
       trigger={
         <>
           Version {version.number}
@@ -39,14 +39,13 @@ function VersionMenu({ version }: { version: Version }) {
     >
       {(close) =>
         [...versions].reverse().map((v) => (
-          <button
+          <PixelButton
             key={v.id}
-            type="button"
             onClick={() => {
               setPanel({ versionId: v.id === latest?.id ? null : v.id });
               close();
             }}
-            className="press flex w-full items-start gap-2 rounded-lg px-2 py-2 text-left hover:bg-ground"
+            className="flex w-full items-start gap-2 px-2 py-2 text-left"
           >
             <span className="grid size-6 flex-none place-items-center">{v.id === version.id && <Check className="icon" aria-hidden />}</span>
             <span className="min-w-0">
@@ -55,7 +54,7 @@ function VersionMenu({ version }: { version: Version }) {
               </span>
               <span className="block text-base text-ink-2">{v.why}</span>
             </span>
-          </button>
+          </PixelButton>
         ))
       }
     </Popover>
@@ -98,7 +97,7 @@ function PreviewTab({ version, files }: { version: Version; files: FileInfo[] })
         ) : (
           <div className="flex flex-wrap items-center gap-3">
             <p className="text-base text-ink-2">This is a live preview. Render the film to download it.</p>
-            <Button variant="secondary" size="m" disabled={Boolean(work)} onClick={render}>
+            <Button variant="secondary" size="m" data-tap="shutter" disabled={Boolean(work)} onClick={render}>
               Render the film
             </Button>
           </div>

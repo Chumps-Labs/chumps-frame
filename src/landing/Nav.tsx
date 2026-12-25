@@ -30,7 +30,7 @@ export function Nav() {
           </a>
         ))}
       </nav>
-      <div className="-mr-2 ml-auto flex items-center gap-1 max-sm:[&_.btn]:px-3 lg:mr-0 lg:ml-0">
+      <div className="-mr-2 ml-auto flex items-center gap-1 max-sm:[&_.btn]:px-4 lg:mr-0 lg:ml-0">
         <StartButton variant="ink" size="m">
           Start a film
           <ArrowUpRight className="-mr-1 hidden size-5 sm:block" aria-hidden />
@@ -39,7 +39,7 @@ export function Nav() {
           <Popover
             label="Menu"
             panelClassName="top-[calc(100%+8px)] right-0 w-56 p-2"
-            triggerClassName="icon-btn press"
+            triggerClassName="icon-btn"
             trigger={<Menu className="icon" aria-hidden />}
           >
             {(close) =>

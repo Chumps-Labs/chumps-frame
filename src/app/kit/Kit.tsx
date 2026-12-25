@@ -6,7 +6,7 @@ import { STICKER, tileArt } from "@/mascot/posters";
 import { WatchingSticker } from "@/mascot/WatchingSticker";
 import { HOUSE_STYLES, type HouseStyleId } from "@/presets/styles";
 import { Brackets } from "@/ui/Brackets";
-import { Button, IconButton } from "@/ui/Button";
+import { Button, IconButton, PixelButton } from "@/ui/Button";
 import { Card } from "@/ui/Card";
 import { Chip } from "@/ui/Chip";
 import { ArrowUpRight, Download, LinkIcon, Play, Settings2 } from "@/ui/icons";
@@ -128,10 +128,10 @@ export function Kit() {
             {working ? "Stop" : "Set it working"}
           </Button>
         </Card>
-        <button type="button" className="brackets-host rounded-lg px-6 py-5">
+        <PixelButton className="brackets-host px-6 py-5">
           <Brackets />
           Hover for brackets
-        </button>
+        </PixelButton>
       </Row>
       <Row title="Style tiles">
         <div role="radiogroup" aria-label="Style" onKeyDown={moveRadio} className="grid w-full grid-cols-3 sm:grid-cols-6">

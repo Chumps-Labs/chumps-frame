@@ -3,6 +3,7 @@
 import { FRAME_COUNT } from "@/api/videoFrames";
 import type { Use } from "@/api/types";
 import { Brackets } from "@/ui/Brackets";
+import { PixelButton } from "@/ui/Button";
 import { Close, Images, LinkIcon, Video } from "@/ui/icons";
 import { Segmented } from "@/ui/Segmented";
 import type { DraftAttachment } from "./store";
@@ -34,14 +35,14 @@ export function Attachments({ items, onChange, onRemove, onRemovePicture }: Atta
             <div className="flex items-start gap-2">
               <Icon className="icon mt-1" aria-hidden />
               <span className="min-w-0 flex-1 py-1 leading-snug font-medium">{item.name}</span>
-              <button
-                type="button"
+              <PixelButton
+                data-tap="cut"
                 onClick={() => onRemove(item.id)}
                 aria-label={`Remove ${item.name}`}
-                className="press grid size-8 flex-none place-items-center rounded-md text-ink-2 hover:bg-ground hover:text-ink"
+                className="grid size-8 flex-none place-items-center text-ink-2 hover:text-ink"
               >
                 <Close className="icon" aria-hidden />
-              </button>
+              </PixelButton>
             </div>
 
             {item.state === "reading" && (
@@ -82,14 +83,14 @@ export function Attachments({ items, onChange, onRemove, onRemovePicture }: Atta
                           alt={item.kind === "video" ? `Frame ${i + 1}` : `Image ${i + 1}`}
                           className="aspect-video w-24 rounded-md border border-line object-cover"
                         />
-                        <button
-                          type="button"
+                        <PixelButton
+                          data-tap="cut"
                           onClick={() => onRemovePicture(item.id, picture.id)}
                           aria-label={item.kind === "video" ? `Remove frame ${i + 1}` : `Remove image ${i + 1}`}
-                          className="press absolute top-1 right-1 grid size-6 place-items-center rounded bg-ink text-white"
+                          className="absolute top-1 right-1 grid size-6 place-items-center text-white [--fill:var(--blue)] [--rest:var(--ink)]"
                         >
                           <Close className="size-[18px]" aria-hidden />
-                        </button>
+                        </PixelButton>
                       </li>
                     ))}
                   </ul>

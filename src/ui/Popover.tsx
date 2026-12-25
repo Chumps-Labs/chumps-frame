@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { SquareFill } from "./SquareFill";
 
 interface PopoverProps {
   /** Contents of the trigger button. */
@@ -65,8 +66,9 @@ export function Popover({
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen((value) => !value)}
-        className={triggerClassName}
+        className={`pixel-btn press ${triggerClassName}`}
       >
+        <SquareFill />
         {trigger}
       </button>
       {open && (

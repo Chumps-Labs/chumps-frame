@@ -5,6 +5,7 @@ import { Still } from "@/film/Still";
 import { shotSeconds } from "@/film/timing";
 import { PROPS, type PropId, type Shot, type Storyboard } from "@/film/types";
 import { newId } from "@/api/types";
+import { PixelButton } from "@/ui/Button";
 import { GrowingText } from "@/ui/GrowingText";
 import { ChevronDown, ChevronUp, Minus, MoreHorizontal, Plus, Trash } from "@/ui/icons";
 import { Popover } from "@/ui/Popover";
@@ -25,32 +26,32 @@ interface ShotListProps {
 
 const FIELD =
   "rounded-md border border-transparent bg-transparent px-2 py-1 leading-snug hover:border-line focus:border-line placeholder:text-ink-2";
-const ITEM = "press flex min-h-10 w-full items-center gap-3 rounded-lg px-2 text-left font-medium hover:bg-ground disabled:opacity-40";
+const ITEM = "flex min-h-10 w-full items-center gap-3 px-2 text-left font-medium disabled:opacity-40";
 
 function LengthControl({ board, shot, number, onEdit }: { board: Storyboard; shot: Shot; number: number; onEdit?: (next: Partial<Shot>) => void }) {
   const seconds = `${shotSeconds(board, shot).toFixed(1)} s`;
   if (!onEdit) return <span className="px-2 text-base tabular-nums">{seconds}</span>;
   return (
-    <div className="inline-flex items-center rounded-lg border border-line">
-      <button
-        type="button"
+    <div className="pixel-frame inline-flex items-center">
+      <PixelButton
+        data-tap="tick"
         aria-label={`Make shot ${number} shorter`}
         disabled={shot.beats <= 2}
         onClick={() => onEdit({ beats: shot.beats - 1 })}
-        className="press grid size-9 place-items-center rounded-lg hover:bg-ground disabled:opacity-40"
+        className="grid size-9 place-items-center disabled:opacity-40"
       >
         <Minus className="icon" aria-hidden />
-      </button>
+      </PixelButton>
       <span className="min-w-12 text-center text-base tabular-nums">{seconds}</span>
-      <button
-        type="button"
+      <PixelButton
+        data-tap="tick"
         aria-label={`Make shot ${number} longer`}
         disabled={shot.beats >= 24}
         onClick={() => onEdit({ beats: shot.beats + 1 })}
-        className="press grid size-9 place-items-center rounded-lg hover:bg-ground disabled:opacity-40"
+        className="grid size-9 place-items-center disabled:opacity-40"
       >
         <Plus className="icon" aria-hidden />
-      </button>
+      </PixelButton>
     </div>
   );
 }
@@ -128,33 +129,32 @@ export function ShotList({ board, assets, onEdit, onPick, shown = board.shots.le
                 <Popover
                   label={`More for shot ${i + 1}`}
                   panelClassName="top-[calc(100%+4px)] right-0 w-56 p-2"
-                  triggerClassName="icon-btn press"
+                  triggerClassName="icon-btn"
                   trigger={<MoreHorizontal className="icon" aria-hidden />}
                 >
                   {(close) => (
                     <>
-                      <button type="button" className={ITEM} disabled={i === 0} onClick={() => (close(), move(i, i - 1))}>
+                      <PixelButton className={ITEM} disabled={i === 0} onClick={() => (close(), move(i, i - 1))}>
                         <ChevronUp className="icon" aria-hidden />
                         Move up
-                      </button>
-                      <button
-                        type="button"
+                      </PixelButton>
+                      <PixelButton
                         className={ITEM}
                         disabled={i === board.shots.length - 1}
                         onClick={() => (close(), move(i, i + 1))}
                       >
                         <ChevronDown className="icon" aria-hidden />
                         Move down
-                      </button>
-                      <button
-                        type="button"
+                      </PixelButton>
+                      <PixelButton
                         className={ITEM}
+                        data-tap="cut"
                         disabled={board.shots.length < 2}
                         onClick={() => (close(), onEdit((b) => ({ ...b, shots: b.shots.filter((s) => s.id !== shot.id) })))}
                       >
                         <Trash className="icon" aria-hidden />
                         Remove
-                      </button>
+                      </PixelButton>
                       {shot.kind === "title" && (
                         <label className="mt-1 grid gap-1 px-2 pt-1 pb-2 text-base">
                           Picture
@@ -182,9 +182,9 @@ export function ShotList({ board, assets, onEdit, onPick, shown = board.shots.le
       </ol>
       {onEdit && (
         <div className="border-t border-line px-4 py-2">
-          <button
-            type="button"
-            className="press inline-flex min-h-10 items-center gap-2 rounded-lg px-2 font-medium hover:bg-ground"
+          <PixelButton
+            data-tap="snap"
+            className="inline-flex min-h-10 items-center gap-2 px-2 font-medium"
             onClick={() =>
               onEdit((b) => {
                 const at = b.shots.at(-1)?.kind === "end" ? b.shots.length - 1 : b.shots.length;
@@ -196,7 +196,7 @@ export function ShotList({ board, assets, onEdit, onPick, shown = board.shots.le
           >
             <Plus className="icon" aria-hidden />
             Add a shot
-          </button>
+          </PixelButton>
         </div>
       )}
     </div>

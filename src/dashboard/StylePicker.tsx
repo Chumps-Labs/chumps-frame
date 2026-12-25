@@ -39,7 +39,7 @@ export function StylePicker({ value, onChange }: { value: StyleId; onChange: (st
       label={`Style: ${styleName(value)}`}
       anchor="host"
       panelClassName="inset-x-0 bottom-[calc(100%+8px)] max-w-[460px]"
-      triggerClassName="press inline-flex min-h-10 items-center gap-2 rounded-lg px-2 text-base font-medium hover:bg-ground"
+      triggerClassName="inline-flex min-h-10 items-center gap-2 px-2 text-base font-medium"
       trigger={
         <>
           {value === "custom" ? (

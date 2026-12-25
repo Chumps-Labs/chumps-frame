@@ -6,6 +6,7 @@ import { useFilmAssets } from "@/film/assets";
 import { Still } from "@/film/Still";
 import { filmSeconds } from "@/film/timing";
 import { Button } from "@/ui/Button";
+import { SquareFill } from "@/ui/SquareFill";
 import { Card } from "@/ui/Card";
 import { humanDate } from "@/ui/dates";
 import { Download, WarningDiamond } from "@/ui/icons";
@@ -38,9 +39,11 @@ export function Downloads({ version, files }: { version: Version; files: FileInf
           key={file.frame}
           href={urls[fileKey(version.id, file.frame)]}
           download={fileName(version, file)}
-          className="btn btn-primary press"
+          className="btn btn-primary pixel-btn press"
           data-size="m"
+          data-tap="snap"
         >
+          <SquareFill />
           <Download className="icon" aria-hidden />
           {here.length > 1 ? `Download ${file.frame}` : "Download"}
           <span className="font-normal tabular-nums">{megabytes(file.bytes)}</span>
@@ -87,7 +90,7 @@ function StoryboardBlock({ version, current }: { version: Version; current: bool
         {version.rendered ? (
           <p className="text-base text-ink-2">This version is rendered. Change any line to start a new one.</p>
         ) : (
-          <Button onClick={render} disabled={Boolean(work) || !version.board.shots.length}>
+          <Button data-tap="shutter" onClick={render} disabled={Boolean(work) || !version.board.shots.length}>
             Render the film
           </Button>
         )}

@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { AppIcon } from "@/mascot/AppIcon";
-import { Button, IconButton } from "@/ui/Button";
+import { Button, IconButton, PixelButton } from "@/ui/Button";
 import { dayGroup, humanDate, type DayGroup } from "@/ui/dates";
 import { Layout, Plus, Settings2 } from "@/ui/icons";
+import { SquareFill } from "@/ui/SquareFill";
 import { useStudio } from "./store";
 
 const GROUPS: DayGroup[] = ["Today", "Yesterday", "Earlier"];
@@ -38,8 +39,9 @@ export function Sidebar({ onHide, onSettings, onChoose }: SidebarProps) {
         <Link
           href="/films"
           onClick={onChoose}
-          className="press flex min-h-11 items-center gap-2 rounded-lg border border-line bg-surface px-3 font-medium hover:border-ink"
+          className="pixel-btn press flex min-h-11 items-center gap-2 px-4 font-medium [--edge:var(--ink)] [--rest:var(--surface)]"
         >
+          <SquareFill />
           <Plus className="icon" aria-hidden />
           New film
         </Link>
@@ -69,8 +71,9 @@ export function Sidebar({ onHide, onSettings, onChoose }: SidebarProps) {
                       href={`/films/${film.id}`}
                       onClick={onChoose}
                       aria-current={film.id === current ? "page" : undefined}
-                      className={`block rounded-lg px-3 py-2 leading-snug ${film.id === current ? "bg-surface" : "hover:bg-surface"}`}
+                      className={`pixel-btn block px-3 py-2 leading-snug ${film.id === current ? "[--rest:var(--surface)]" : ""}`}
                     >
+                      <SquareFill />
                       <span className="block font-medium">{film.name}</span>
                       <span className="block text-[15px] text-ink-2">{humanDate(film.updatedAt)}</span>
                     </Link>
@@ -83,14 +86,13 @@ export function Sidebar({ onHide, onSettings, onChoose }: SidebarProps) {
       </nav>
 
       <div className="border-t border-line p-3">
-        <button
-          type="button"
+        <PixelButton
           onClick={onSettings}
-          className="press flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left font-medium hover:bg-surface"
+          className="flex min-h-11 w-full items-center gap-2 px-3 text-left font-medium"
         >
           <Settings2 className="icon" aria-hidden />
           Settings
-        </button>
+        </PixelButton>
       </div>
     </aside>
   );

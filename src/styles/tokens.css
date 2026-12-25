@@ -6,6 +6,8 @@
   --ink-2: #4a5567;
   --line: #bfcbda;
   --blue: #3459e8;
+  /* Words on a dark button while it is hovered. */
+  --glow: #ffd96c;
 
   /* Status only. */
   --ok: #2c7550;
