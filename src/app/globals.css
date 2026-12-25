@@ -1,0 +1,21 @@
+@import "tailwindcss";
+@import "../styles/tokens.css";
+@import "../styles/global.css" layer(components);
+
+@theme inline {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-line: var(--line);
+  --color-blue: var(--blue);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+
+  --font-sans: var(--type-sans);
+  --font-mono: var(--type-mono);
+  --font-pixel: var(--type-pixel);
+}

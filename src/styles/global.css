@@ -1,0 +1,493 @@
+@font-face {
+  font-family: "Geist";
+  src: url("/fonts/geist-ext.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0;
+}
+@font-face {
+  font-family: "Geist";
+  src: url("/fonts/geist.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/fonts/geist-mono.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pixelify Sans";
+  src: url("/fonts/pixelify.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Fallback";
+  src: local("Arial");
+  ascent-override: 95.94%;
+  descent-override: 28.16%;
+  line-gap-override: 0%;
+  size-adjust: 104.76%;
+}
+
+html {
+  background: var(--ground);
+  scroll-behavior: smooth;
+  scroll-padding-top: 24px;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--type-sans);
+  font-size: 17px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button:not(:disabled),
+[role="radio"],
+[role="tab"],
+label[for] {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--blue);
+  color: #fff;
+}
+
+h1,
+h2,
+h3 {
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
+p,
+li,
+span,
+button {
+  overflow-wrap: anywhere;
+}
+
+.headline {
+  font-size: clamp(46px, 6.35vw, 104px);
+  line-height: 0.98;
+  letter-spacing: -0.05em;
+}
+
+.section-title {
+  font-size: clamp(28px, 4.4vw, 60px);
+  letter-spacing: -0.045em;
+}
+
+/* The light cut at 17 px and up keeps 2, 5, 6 and 8 apart. */
+.pixel {
+  font-family: var(--type-pixel);
+  font-weight: 400;
+}
+
+/* Every icon sits on its own 24 px grid. */
+.icon {
+  display: inline-block;
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+/* Pressed state: down 2 px, then a spring back. */
+.press {
+  transition:
+    transform var(--t-move) var(--spring),
+    background-color var(--t-quick) linear,
+    color var(--t-tap) linear;
+}
+.press:active:not(:disabled) {
+  transform: translateY(2px);
+  transition-duration: var(--t-tap);
+  transition-timing-function: ease-out;
+}
+
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: none;
+  min-height: 48px;
+  padding: 0 24px;
+  border-radius: var(--radius);
+  font-weight: 500;
+  font-size: 17px;
+  line-height: 1.2;
+  text-align: center;
+  user-select: none;
+}
+.btn[data-size="m"] {
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 16px;
+}
+.btn > * {
+  position: relative;
+}
+.btn > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: calc(var(--radius) - 1px);
+  pointer-events: none;
+}
+.btn-primary {
+  background: var(--blue);
+  color: #fff;
+}
+.btn-primary:hover:not(:disabled) {
+  background: #2a4bd0;
+}
+.btn-ink {
+  background: var(--ink);
+  color: #fff;
+}
+.btn-ink:hover {
+  background: #263242;
+}
+.btn-secondary {
+  border: 1px solid var(--ink);
+  color: var(--ink);
+  overflow: hidden;
+}
+.btn-secondary[data-filled="true"] {
+  color: #fff;
+  transition: color var(--t-tap) linear var(--t-tap), transform var(--t-move) var(--spring);
+}
+.btn-quiet {
+  color: var(--ink);
+  padding: 0 8px;
+}
+.btn-quiet:hover:not(:disabled) {
+  background: var(--ground);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Icon-only button. */
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  color: var(--ink);
+}
+.icon-btn:hover:not(:disabled) {
+  background: var(--ground);
+}
+.on-ground .icon-btn:hover:not(:disabled) {
+  background: var(--surface);
+}
+.icon-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* The one card. */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+/* Corner brackets: snap in from 6 px away. */
+.brackets-host {
+  position: relative;
+}
+.brackets {
+  position: absolute;
+  inset: -4px;
+  pointer-events: none;
+}
+.brackets i {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border: 0 solid var(--ink);
+  opacity: 0;
+  transition:
+    transform var(--t-quick) var(--cut),
+    opacity var(--t-tap) linear;
+}
+.brackets i:nth-child(1) {
+  top: 0;
+  left: 0;
+  border-width: 2px 0 0 2px;
+  transform: translate(-6px, -6px);
+}
+.brackets i:nth-child(2) {
+  top: 0;
+  right: 0;
+  border-width: 2px 2px 0 0;
+  transform: translate(6px, -6px);
+}
+.brackets i:nth-child(3) {
+  right: 0;
+  bottom: 0;
+  border-width: 0 2px 2px 0;
+  transform: translate(6px, 6px);
+}
+.brackets i:nth-child(4) {
+  bottom: 0;
+  left: 0;
+  border-width: 0 0 2px 2px;
+  transform: translate(-6px, 6px);
+}
+.brackets-host:hover > .brackets i,
+.brackets-host:focus-visible > .brackets i,
+.brackets-host:focus-within > .brackets i,
+.brackets[data-on="true"] i {
+  opacity: 1;
+  transform: none;
+}
+.brackets[data-on="true"] i {
+  border-color: var(--blue);
+}
+
+/* Pixel keycap. */
+.keycap {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--ink-2);
+  border-bottom-width: 3px;
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--type-pixel);
+  font-size: 14px;
+  line-height: 1;
+  white-space: nowrap;
+  transition: transform var(--t-move) var(--spring);
+}
+.keycap[data-down="true"] {
+  transform: translateY(2px);
+  border-bottom-width: 1px;
+  background: var(--ink);
+  color: #fff;
+  transition-duration: var(--t-tap);
+}
+
+/* Letter roll. */
+.roll {
+  display: inline-flex;
+}
+.roll > span {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  line-height: 1.35;
+  white-space: pre;
+}
+.roll > span > i {
+  display: block;
+  font-style: normal;
+}
+.roll > span > i + i {
+  position: absolute;
+  inset: 0;
+  transform: translateY(100%);
+}
+
+/* Tracing line on the composer. */
+.trace {
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  pointer-events: none;
+  overflow: visible;
+}
+.trace rect {
+  x: 1px;
+  y: 1px;
+  width: calc(100% - 2px);
+  height: calc(100% - 2px);
+  rx: 11px;
+  fill: none;
+  stroke: var(--blue);
+  stroke-width: 2px;
+}
+
+/* Stickers: the die-cut edge is part of the art. The shadow is hard and offset. */
+.sticker {
+  position: relative;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.sticker:active {
+  cursor: grabbing;
+}
+.sticker img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.sticker-shadow {
+  position: absolute;
+  inset: 0;
+  transform: translate(5px, 6px);
+  background: var(--ink);
+  opacity: 0.2;
+  mask-size: 100% 100%;
+  -webkit-mask-size: 100% 100%;
+}
+/* The lifted corner shows the white back, with a hard edge under it. */
+.sticker-lift {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  filter: drop-shadow(-2px -2px 0 rgb(17 24 34 / 0.24));
+}
+.sticker-flap {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+  background: #ffffff;
+  mask-size: 100% 100%;
+  -webkit-mask-size: 100% 100%;
+}
+
+/* A small square that steps around its corners while a line is being worked on. */
+.pixel-step {
+  position: relative;
+  width: 12px;
+  height: 12px;
+}
+.pixel-step::before {
+  content: "";
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  background: var(--ink);
+  animation: pixel-step 640ms steps(1) infinite;
+}
+@keyframes pixel-step {
+  0% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(6px, 0);
+  }
+  50% {
+    transform: translate(6px, 6px);
+  }
+  75% {
+    transform: translate(0, 6px);
+  }
+}
+
+/* Dialogs. */
+dialog {
+  margin: auto;
+  padding: 0;
+  color: inherit;
+  max-width: none;
+  max-height: none;
+}
+dialog::backdrop {
+  background: rgb(17 24 34 / 0.56);
+}
+
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 24px;
+  background: transparent;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  background: var(--line);
+}
+input[type="range"]::-moz-range-track {
+  height: 4px;
+  background: var(--line);
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 20px;
+  margin-top: -8px;
+  background: var(--ink);
+  border: 0;
+}
+input[type="range"]::-moz-range-thumb {
+  width: 12px;
+  height: 20px;
+  background: var(--ink);
+  border: 0;
+  border-radius: 0;
+}
+
+/* The loader only exists while this attribute is on <html>. After 1.5 s it is gone, whatever is still loading. */
+.loader {
+  display: none;
+}
+html[data-loading] .loader {
+  display: grid;
+  animation: loader-cap 1ms linear 1500ms forwards;
+}
+@keyframes loader-cap {
+  to {
+    visibility: hidden;
+  }
+}
+html[data-loading] .nav-mark {
+  visibility: hidden;
+  animation: mark-cap 1ms linear 1500ms forwards;
+}
+@keyframes mark-cap {
+  to {
+    visibility: visible;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    transition-delay: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+}

@@ -1,0 +1,28 @@
+/* The whole palette. Colour comes from here, the mascot and the style icons only. */
+:root {
+  --ground: #e9f1fb;
+  --surface: #ffffff;
+  --ink: #111822;
+  --ink-2: #4a5567;
+  --line: #bfcbda;
+  --blue: #3459e8;
+
+  /* Status only. */
+  --ok: #2c7550;
+  --warn: #85590c;
+  --bad: #ad3b35;
+
+  --type-sans: "Geist", "Geist Fallback", system-ui, sans-serif;
+  --type-mono: "Geist Mono", ui-monospace, Menlo, monospace;
+  --type-pixel: "Pixelify Sans", "Geist Mono", monospace;
+
+  --radius: 12px;
+
+  /* The four durations. */
+  --t-tap: 80ms;
+  --t-quick: 160ms;
+  --t-move: 240ms;
+  --t-settle: 400ms;
+  --spring: cubic-bezier(0.3, 1.9, 0.5, 1);
+  --cut: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
