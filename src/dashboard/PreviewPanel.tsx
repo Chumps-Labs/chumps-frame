@@ -3,23 +3,21 @@
 import { useEffect, useRef, useState } from "react";
 import type { FileInfo, Version } from "@/api/types";
 import { useFilmAssets } from "@/film/assets";
-import { DEFAULT_LOOK } from "@/film/kits";
 import { Player, type PlayerHandle } from "@/film/Player";
 import { filmSeconds, restTime } from "@/film/timing";
-import type { Frame, Look } from "@/film/types";
+import type { Frame } from "@/film/types";
 import { styleName } from "@/presets/styles";
 import { Button, IconButton, PixelButton } from "@/ui/Button";
 import { humanDate, humanDateInline } from "@/ui/dates";
-import { GrowingText } from "@/ui/GrowingText";
 import { Check, ChevronDown, Close } from "@/ui/icons";
 import { Popover } from "@/ui/Popover";
 import { Tabs } from "@/ui/Tabs";
+import { BrandFields } from "./BrandFields";
 import { ShotList } from "./ShotList";
 import { framesOf, useStudio, type Tab } from "./store";
 import { Downloads, usePictures } from "./Thread";
 
 const TABS = ["Preview", "Storyboard", "Brand"] as const satisfies readonly Tab[];
-const INPUT = "min-h-10 w-full rounded-lg border border-line bg-surface px-3 disabled:opacity-60";
 
 function VersionMenu({ version }: { version: Version }) {
   const versions = useStudio((s) => s.versions);
@@ -107,117 +105,10 @@ function PreviewTab({ version, files }: { version: Version; files: FileInfo[] })
   );
 }
 
-const SWATCHES: [keyof Pick<Look, "ground" | "ink" | "accent" | "second">, string][] = [
-  ["ground", "Ground"],
-  ["ink", "Words"],
-  ["accent", "Accent"],
-  ["second", "Second"],
-];
-
 function BrandTab({ version, locked }: { version: Version; locked: boolean }) {
-  const { board } = version;
-  const { edit } = useStudio.getState();
   const attachments = useStudio((s) => s.attachments);
   const screens = attachments.filter((a) => a.use === "product").flatMap((a) => a.pictures);
-  const look = board.look ?? DEFAULT_LOOK;
-
-  return (
-    <div className="grid gap-6">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label className="grid content-start gap-1">
-          <span className="font-medium">Name</span>
-          <input
-            className={INPUT}
-            value={board.name}
-            disabled={locked}
-            maxLength={80}
-            onChange={(event) => {
-              const name = event.target.value;
-              edit((b) => ({
-                ...b,
-                name,
-                shots: b.name.length > 1 ? b.shots.map((shot) => ({ ...shot, text: shot.text.split(b.name).join(name) })) : b.shots,
-              }));
-            }}
-          />
-        </label>
-        <label className="grid content-start gap-1">
-          <span className="font-medium">Link</span>
-          <input
-            className={INPUT}
-            value={board.link ?? ""}
-            disabled={locked}
-            maxLength={200}
-            placeholder="yourproduct.com"
-            onChange={(event) => edit((b) => ({ ...b, link: event.target.value || undefined }))}
-          />
-        </label>
-      </div>
-
-      <fieldset disabled={locked} className="grid gap-2">
-        <legend className="font-medium">Colours</legend>
-        <div className="mt-1 flex flex-wrap gap-4">
-          {board.style === "custom" ? (
-            SWATCHES.map(([key, label]) => (
-              <label key={key} className="grid justify-items-start gap-1 text-base text-ink-2">
-                <input
-                  type="color"
-                  value={key === "accent" ? (board.accent ?? look.accent) : look[key]}
-                  onChange={(event) => edit((b) => ({ ...b, accent: undefined, look: { ...look, [key]: event.target.value } }))}
-                  className="h-12 w-16 cursor-pointer rounded-lg border border-line bg-surface p-1"
-                />
-                {label}
-              </label>
-            ))
-          ) : (
-            <div className="flex flex-wrap items-end gap-3">
-              <label className="grid justify-items-start gap-1 text-base text-ink-2">
-                <input
-                  type="color"
-                  value={board.accent ?? "#3459e8"}
-                  onChange={(event) => edit((b) => ({ ...b, accent: event.target.value }))}
-                  className="h-12 w-16 cursor-pointer rounded-lg border border-line bg-surface p-1"
-                />
-                Accent
-              </label>
-              {board.accent && (
-                <Button variant="quiet" size="m" onClick={() => edit((b) => ({ ...b, accent: undefined }))}>
-                  Use {styleName(board.style)} colours
-                </Button>
-              )}
-            </div>
-          )}
-        </div>
-      </fieldset>
-
-      <div>
-        <h2 className="text-[17px] font-medium tracking-normal">Screens</h2>
-        {screens.length ? (
-          <ul className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {screens.map((picture, i) => (
-              <li key={picture.id}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={picture.data} alt={`Screen ${i + 1}`} className="aspect-video w-full rounded-lg border border-line object-cover" />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-1 text-base text-ink-2">Nothing yet. Add a link or images in the message box and they appear here.</p>
-        )}
-      </div>
-
-      <label className="grid gap-1">
-        <span className="font-medium">Style notes</span>
-        <GrowingText
-          value={board.notes}
-          disabled={locked}
-          onChange={(event) => edit((b) => ({ ...b, notes: event.target.value.slice(0, 3900) }))}
-          className={`${INPUT} py-2 font-mono text-[15px] leading-relaxed`}
-        />
-        <span className="text-base text-ink-2">Kept with the film as direction.md.</span>
-      </label>
-    </div>
-  );
+  return <BrandFields board={version.board} screens={screens} locked={locked} onEdit={useStudio.getState().edit} />;
 }
 
 function StoryboardTab({ version, locked, onPick }: { version: Version; locked: boolean; onPick: (index: number) => void }) {

@@ -25,7 +25,7 @@ interface ShotListProps {
 }
 
 const FIELD =
-  "rounded-md border border-transparent bg-transparent px-2 py-1 leading-snug hover:border-line focus:border-line placeholder:text-ink-2";
+  "overflow-hidden rounded-md border border-transparent bg-transparent px-2 py-1 leading-snug hover:border-line focus:border-line placeholder:text-ink-2";
 const ITEM = "flex min-h-10 w-full items-center gap-3 px-2 text-left font-medium disabled:opacity-40";
 
 function LengthControl({ board, shot, number, onEdit }: { board: Storyboard; shot: Shot; number: number; onEdit?: (next: Partial<Shot>) => void }) {
