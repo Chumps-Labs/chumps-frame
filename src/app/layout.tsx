@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { LOADER_SCRIPT } from "@/landing/loaderScript";
 import { Feedback } from "@/ui/Feedback";
 import "./globals.css";
 
@@ -30,6 +31,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </head>
       <body>
+        {/* Here and not in the page: a script only runs in the first HTML, never on a client-side visit. */}
+        <script dangerouslySetInnerHTML={{ __html: LOADER_SCRIPT }} />
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-3 focus:font-medium"

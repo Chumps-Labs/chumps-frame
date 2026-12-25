@@ -4,9 +4,6 @@ import { useEffect, useRef } from "react";
 import { ICON_BARS } from "@/mascot/AppIcon";
 import { EASE, gsap, reducedMotion, T } from "@/ui/motion";
 
-/** Runs before the first paint, on every load of this page. Never without JavaScript or with reduced motion. */
-export const LOADER_SCRIPT = `if(!matchMedia("(prefers-reduced-motion: reduce)").matches)document.documentElement.setAttribute("data-loading","")`;
-
 /** How long the bars wait for assets. The rest of the show takes about 1.3 s, so it all ends near 1.5 s. */
 const PATIENCE = 160;
 const SIZE = 128;
@@ -41,7 +38,7 @@ export function Loader() {
     const assets = [
       document.fonts.load('700 72px "Geist"'),
       imageReady(document.querySelector('[data-loads="poster"]')),
-      Promise.all([...document.querySelectorAll<HTMLImageElement>('[data-loads="tiles"] img')].map(imageReady)),
+      document.fonts.load('500 24px "Caveat"'),
       document.fonts.load('500 16px "Geist"'),
     ];
     const limit = new Promise<void>((resolve) => window.setTimeout(resolve, PATIENCE));
