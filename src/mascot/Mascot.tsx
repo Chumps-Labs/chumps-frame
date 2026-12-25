@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { HOUSE_STYLES, STYLE_BY_ID, type HouseStyleId } from "@/presets/styles";
 import { EASE, gsap, reducedMotion, T } from "@/ui/motion";
 import type { MascotScene } from "./MascotScene";
+import { tap } from "@/ui/sound";
 import { heroArt } from "./posters";
 
 const BEST_RATIO = 1.75;
@@ -144,22 +145,29 @@ export function Mascot({ style, className = "" }: { style: HouseStyleId; classNa
           lab.drag(event.clientX - held.x, event.clientY - held.y);
           held = { x: event.clientX, y: event.clientY };
         } else if (inside) {
-          el.style.cursor = lab.touches(p.x, p.y) ? "grab" : "";
+          el.style.cursor = lab.onSpring(p.x, p.y) ? "pointer" : lab.touches(p.x, p.y) ? "grab" : "";
         }
       };
       const down = (event: PointerEvent) => {
         const p = locate(event);
+        if (lab.onSpring(p.x, p.y)) {
+          lab.pluck();
+          tap("boing");
+          return;
+        }
         if (!lab.touches(p.x, p.y)) return;
         held = { x: event.clientX, y: event.clientY };
         el.setPointerCapture(event.pointerId);
         el.style.cursor = "grabbing";
         lab.press();
+        tap("stick", 1.25);
       };
       const up = () => {
         if (!held) return;
         held = null;
         el.style.cursor = "";
         lab.release();
+        tap("snap", 0.8);
       };
       window.addEventListener("pointermove", move, { passive: true });
       el.addEventListener("pointerdown", down);

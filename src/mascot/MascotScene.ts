@@ -39,6 +39,9 @@ interface Prop {
   x: Spring;
   y: Spring;
   fur?: Fur;
+  /** Only the metal spring: how far it is stretched. */
+  coil?: Spring;
+  touched?: boolean;
 }
 
 export interface Pose {
@@ -67,6 +70,8 @@ const REST = { yaw: -0.36, pitch: 0.11, roll: 0.085 };
 const LEAN = THREE.MathUtils.degToRad(8);
 const IDLE_AFTER = 20;
 const SHADOW_BLOBS = 6;
+/** How near the pointer must be to set the metal spring off, in scene units. */
+const COIL_REACH = 0.46;
 
 export class MascotScene {
   private renderer: THREE.WebGLRenderer;
@@ -240,6 +245,35 @@ export class MascotScene {
     place(blue.mesh, 1.32, 1.02, 0.1, 0.2, 0, blue);
     place(ball, 1.3, -0.68, 0.86, 0.29, 0);
     place(spring, -1.32, 0.92, -0.25, 0.24, 0.5);
+    const metal = this.props[this.props.length - 1];
+    metal.coil = new Spring(310, 4.4);
+    metal.y = new Spring(150, 5);
+  }
+
+  /** Pointer distance from a prop, at the depth of that prop. */
+  private apart(prop: Prop, x: number, y: number) {
+    const halfHeight = Math.tan(THREE.MathUtils.degToRad(13)) * (this.camera.position.z - prop.home.z);
+    const dx = prop.object.position.x - x * halfHeight * this.camera.aspect;
+    const dy = prop.object.position.y - y * halfHeight;
+    return { dx, dy, d: Math.hypot(dx, dy) || 0.001 };
+  }
+
+  /** Squash the metal spring and let go. */
+  private boing(prop: Prop, force: number) {
+    if (!prop.coil) return;
+    prop.coil.v -= force;
+    prop.y.v += force * 0.16;
+  }
+
+  /** True when the point is on the metal spring. */
+  onSpring(x: number, y: number): boolean {
+    return this.props.some((prop) => prop.coil && this.apart(prop, x, y).d < COIL_REACH);
+  }
+
+  /** A tap on the metal spring. */
+  pluck() {
+    this.lastActive = this.time;
+    for (const prop of this.props) this.boing(prop, 11);
   }
 
   /** Resize to the element, never above the given pixel ratio. */
@@ -350,11 +384,17 @@ export class MascotScene {
 
     for (const prop of this.props) {
       // Where the pointer meets this prop's depth.
+      const { dx, dy, d } = this.apart(prop, p.x, p.y);
+      if (prop.coil) {
+        // The spring stays put and bounces. The others shy away.
+        const touched = this.pointerInside && d < COIL_REACH;
+        if (touched && !prop.touched) this.boing(prop, 9);
+        prop.touched = touched;
+        prop.coil.step(dt);
+        prop.y.step(dt);
+        continue;
+      }
       const reach = 1.05;
-      const halfHeight = Math.tan(THREE.MathUtils.degToRad(13)) * (this.camera.position.z - prop.home.z);
-      const dx = prop.object.position.x - p.x * halfHeight * this.camera.aspect;
-      const dy = prop.object.position.y - p.y * halfHeight;
-      const d = Math.hypot(dx, dy) || 0.001;
       const push = this.pointerInside && d < reach ? (1 - d / reach) * 0.62 : 0;
       prop.x.target = (dx / d) * push;
       prop.y.target = (dy / d) * push;
@@ -379,6 +419,13 @@ export class MascotScene {
     this.props.forEach((prop) => {
       const bob = Math.sin(this.time * 1.25 + prop.phase) * 0.055;
       prop.object.position.set(prop.home.x + prop.x.x, prop.home.y + prop.y.x + bob, prop.home.z);
+      if (prop.coil) {
+        const s = THREE.MathUtils.clamp(1 + prop.coil.x, 0.42, 1.55);
+        // Longer means thinner, so it reads as one piece of wire.
+        const w = 1 - (s - 1) * 0.32;
+        prop.object.scale.set(w, s, w);
+        prop.object.rotation.z = 0.55 + prop.coil.x * 0.22;
+      }
       if (prop.spin) prop.object.rotation.y = 0.2 + this.time * prop.spin + prop.x.x;
       prop.fur?.sway.set(-prop.x.v * 0.5, -prop.y.v * 0.5 - Math.cos(this.time * 1.25 + prop.phase) * 0.12, 0);
     });
