@@ -25,6 +25,12 @@
   font-display: swap;
 }
 @font-face {
+  font-family: "Caveat";
+  src: url("/fonts/note.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
   font-family: "Geist Fallback";
   src: local("Arial");
   ascent-override: 95.94%;
@@ -434,6 +440,30 @@ button {
   fill: none;
   stroke: var(--blue);
   stroke-width: 2px;
+}
+
+/* A handwritten aside. */
+.note {
+  color: #3a419c;
+  font-family: "Caveat", cursive;
+  font-weight: 500;
+  font-size: 27px;
+  line-height: 1;
+  white-space: nowrap;
+}
+@media (min-width: 1024px) {
+  .note {
+    font-size: 34px;
+  }
+}
+
+/* The mascot's canvas is larger than its place on the page and lies behind the words. */
+.mascot-canvas {
+  position: absolute;
+  inset: var(--bleed, 0px);
+  width: calc(100% - 2 * var(--bleed, 0px));
+  height: calc(100% - 2 * var(--bleed, 0px));
+  pointer-events: none;
 }
 
 /* Stickers: the die-cut edge is part of the art. The shadow is hard and offset. */

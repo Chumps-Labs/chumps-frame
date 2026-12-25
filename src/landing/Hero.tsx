@@ -4,19 +4,31 @@ import { useState } from "react";
 import { BRAND_FILM } from "@/api/mock/films";
 import { Player } from "@/film/Player";
 import { Mascot } from "@/mascot/Mascot";
-import { tileArt } from "@/mascot/posters";
 import { HOUSE_STYLES } from "@/presets/styles";
 import { Button } from "@/ui/Button";
 import { Dialog } from "@/ui/Dialog";
 import { Play } from "@/ui/icons";
-import { moveRadio, StyleTile } from "@/ui/StyleTile";
 import { StartButton, useChoice } from "./choice";
 
 const NO_PICTURES = {};
 
+/** A handwritten nudge above the mascot, with an arrow to it. */
+function DoubleTapNote() {
+  return (
+    <div aria-hidden className="note pointer-events-none absolute top-[calc(50cqh-min(50cqh,39.4cqw)-36px)] right-[3%] flex -rotate-6 items-start lg:right-[5%]">
+      <svg viewBox="0 0 64 56" className="mt-3.5 mr-1 h-9 w-10 lg:h-12 lg:w-14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M60 7C40 4 19 15 11 46" />
+        <path d="M3 34c2 5 5 9 8 13 4-4 9-6 14-8" />
+      </svg>
+      <span>double tap</span>
+    </div>
+  );
+}
+
 export function Hero({ file }: { file?: string }) {
   const { style, pick } = useChoice();
   const [film, setFilm] = useState(false);
+  const next = () => pick(HOUSE_STYLES[(HOUSE_STYLES.findIndex((option) => option.id === style) + 1) % HOUSE_STYLES.length].id);
 
   return (
     <section id="top" className="mx-auto flex w-full max-w-[1440px] flex-col px-4 sm:px-8 lg:min-h-[min(calc(100svh-70px),940px)] lg:px-12">
@@ -40,30 +52,10 @@ export function Hero({ file }: { file?: string }) {
             </Button>
           </div>
         </div>
-        <Mascot
-          style={style}
-          className="mx-auto aspect-[1.32] w-full max-w-[520px] lg:aspect-auto lg:h-full lg:min-h-[400px] lg:max-w-none lg:translate-x-4"
-        />
-      </div>
-
-      <div
-        id="directions"
-        role="radiogroup"
-        aria-label="Style"
-        data-loads="tiles"
-        onKeyDown={moveRadio}
-        className="mt-4 grid grid-cols-3 border-t border-line sm:grid-cols-6 lg:mt-0"
-      >
-        {HOUSE_STYLES.map((option) => (
-          <StyleTile
-            key={option.id}
-            name={option.name}
-            art={tileArt(option.id)}
-            bar
-            selected={style === option.id}
-            onSelect={() => pick(option.id)}
-          />
-        ))}
+        <div className="relative mx-auto mt-10 [container-type:size] aspect-[1.32] w-full max-w-[520px] lg:mt-0 lg:aspect-auto lg:h-full lg:min-h-[400px] lg:max-w-none">
+          <Mascot style={style} onNext={next} className="size-full" />
+          <DoubleTapNote />
+        </div>
       </div>
 
       <Dialog open={film} onClose={() => setFilm(false)} title="Chumps Motion Lab" className="max-w-[1040px]">

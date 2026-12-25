@@ -8,7 +8,6 @@ import { StartButton } from "./choice";
 
 export const LINKS = [
   { href: "#work", label: "Work" },
-  { href: "#directions", label: "Directions" },
   { href: "#process", label: "Process" },
   { href: "#developers", label: "Developers" },
 ];

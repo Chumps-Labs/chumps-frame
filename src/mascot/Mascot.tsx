@@ -4,10 +4,16 @@ import { useEffect, useRef, useState } from "react";
 import { HOUSE_STYLES, STYLE_BY_ID, type HouseStyleId } from "@/presets/styles";
 import { EASE, gsap, reducedMotion, T } from "@/ui/motion";
 import type { MascotScene } from "./MascotScene";
+import { createRipple } from "./ripple";
 import { tap } from "@/ui/sound";
 import { heroArt } from "./posters";
 
 const BEST_RATIO = 1.75;
+/** Two taps this close in time and place change the style. */
+const DOUBLE = { ms: 380, px: 28 };
+
+/** Extra canvas around the mascot, so a hard turn or a stretched spring is never cut off. */
+const bleedFor = (el: HTMLElement) => Math.round(Math.min(150, el.clientHeight * 0.24));
 
 const idle = () =>
   new Promise<void>((resolve) => {
@@ -33,18 +39,25 @@ const loaderGone = () =>
   });
 
 /** The hero creature. A still render shows first; the live scene takes its place once it can run well. */
-export function Mascot({ style, className = "" }: { style: HouseStyleId; className?: string }) {
+export function Mascot({ style, onNext, className = "" }: { style: HouseStyleId; onNext: () => void; className?: string }) {
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const wave = useRef<HTMLCanvasElement>(null);
   const poster = useRef<HTMLImageElement>(null);
   const scene = useRef<MascotScene | null>(null);
   const wanted = useRef(style);
+  /** Swaps the live suit behind the ripple. Set while the scene is running. */
+  const morph = useRef<((id: HouseStyleId) => void) | null>(null);
+  /** Where the ripple starts, in px from the top left of the mascot's place. */
+  const origin = useRef<{ x: number; y: number } | null>(null);
+  const lastTap = useRef({ at: 0, x: 0, y: 0 });
   const [live, setLive] = useState(false);
 
   useEffect(() => {
     const el = host.current;
     const view = canvas.current;
-    if (!el || !view) return;
+    const over = wave.current;
+    if (!el || !view || !over) return;
     const undo: (() => void)[] = [];
     let gone = false;
 
@@ -58,7 +71,9 @@ export function Mascot({ style, className = "" }: { style: HouseStyleId; classNa
       let ratio = Math.min(BEST_RATIO, Math.max(window.devicePixelRatio || 1, 1.5));
       const calm = reducedMotion();
       const fit = () => {
-        lab.resize(el.clientWidth, el.clientHeight, ratio);
+        const bleed = bleedFor(el);
+        el.style.setProperty("--bleed", `${-bleed}px`);
+        lab.resize(el.clientWidth, el.clientHeight, ratio, bleed);
         if (calm) lab.still();
       };
       fit();
@@ -66,6 +81,7 @@ export function Mascot({ style, className = "" }: { style: HouseStyleId; classNa
       sizes.observe(el);
       const quit = () => {
         scene.current = null;
+        morph.current = null;
         setLive(false);
       };
       undo.push(() => sizes.disconnect(), () => lab.dispose());
@@ -75,6 +91,21 @@ export function Mascot({ style, className = "" }: { style: HouseStyleId; classNa
         setLive(true);
         return;
       }
+
+      const ripple = createRipple(view, over);
+      undo.push(() => ripple.stop());
+      morph.current = (id) => {
+        const from = origin.current ?? { x: el.clientWidth / 2, y: el.clientHeight / 2 };
+        const bleed = bleedFor(el);
+        // The first visit to a suit compiles it. Wait for that, so the ripple never stutters.
+        void lab.warm(id).then(() => {
+          if (gone || wanted.current !== id || !scene.current) return;
+          lab.frame(0);
+          ripple.start(from.x + bleed, from.y + bleed, el.clientWidth + bleed * 2, id);
+          lab.setStyle(id, true);
+          tap("ripple");
+        });
+      };
 
       let frame = 0;
       let last = 0;
@@ -90,6 +121,7 @@ export function Mascot({ style, className = "" }: { style: HouseStyleId; classNa
         const ms = last ? now - last : 16;
         last = now;
         lab.frame(ms / 1000);
+        ripple.paint(now);
         if (++drawn === 2) setLive(true);
         // A machine that cannot keep up gets the still image back, after a few bad frames at most.
         if (drawn > 2 && drawn < 60) {
@@ -193,6 +225,7 @@ export function Mascot({ style, className = "" }: { style: HouseStyleId; classNa
     return () => {
       gone = true;
       scene.current = null;
+      morph.current = null;
       undo.reverse().forEach((stop) => stop());
     };
   }, []);
@@ -201,8 +234,10 @@ export function Mascot({ style, className = "" }: { style: HouseStyleId; classNa
     if (wanted.current === style) return;
     wanted.current = style;
     const calm = reducedMotion();
-    if (scene.current) {
-      scene.current.setStyle(style, calm);
+    if (morph.current) {
+      morph.current(style);
+    } else if (scene.current) {
+      scene.current.setStyle(style);
       if (calm) scene.current.still();
     } else if (!calm && poster.current) {
       gsap.fromTo(
@@ -213,11 +248,34 @@ export function Mascot({ style, className = "" }: { style: HouseStyleId; classNa
     }
   }, [style]);
 
+  const next = (x?: number, y?: number) => {
+    origin.current = x === undefined || y === undefined ? null : { x, y };
+    onNext();
+  };
+
   return (
     <div
       ref={host}
-      role="img"
-      aria-label={`The Chumps mascot, made in the ${STYLE_BY_ID[style].name} style`}
+      role="button"
+      tabIndex={0}
+      aria-label={`The Chumps mascot, made in the ${STYLE_BY_ID[style].name} style. Change the style`}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        if (!event.repeat) next();
+      }}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        const box = event.currentTarget.getBoundingClientRect();
+        const x = event.clientX - box.left;
+        const y = event.clientY - box.top;
+        const lab = scene.current;
+        if (lab && !lab.touches((x / box.width) * 2 - 1, 1 - (y / box.height) * 2)) return;
+        const before = lastTap.current;
+        const twice = event.timeStamp - before.at < DOUBLE.ms && Math.hypot(x - before.x, y - before.y) < DOUBLE.px;
+        lastTap.current = { at: twice ? 0 : event.timeStamp, x, y };
+        if (twice) next(x, y);
+      }}
       className={`relative select-none ${className}`}
       style={{ touchAction: "pan-y" }}
     >
@@ -233,7 +291,8 @@ export function Mascot({ style, className = "" }: { style: HouseStyleId; classNa
         draggable={false}
         className={`absolute inset-0 size-full object-contain ${live ? "invisible" : ""}`}
       />
-      <canvas ref={canvas} aria-hidden className={`absolute inset-0 size-full ${live ? "" : "invisible"}`} />
+      <canvas ref={canvas} aria-hidden className={`mascot-canvas ${live ? "" : "invisible"}`} />
+      <canvas ref={wave} width={0} height={0} aria-hidden className="mascot-canvas" />
     </div>
   );
 }

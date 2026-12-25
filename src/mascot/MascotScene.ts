@@ -87,6 +87,10 @@ export class MascotScene {
   private raycaster = new THREE.Raycaster();
   private ratio = 1;
   private zoom: number;
+  /** Width over height of the place the mascot fills. The canvas itself is larger. */
+  private aspect = 1;
+  /** That place as a share of the canvas. */
+  private inner = new THREE.Vector2(1, 1);
 
   private time = 0;
   private lastActive = 0;
@@ -95,7 +99,6 @@ export class MascotScene {
   private pointer = new THREE.Vector2(0, 0);
   private pointerInside = false;
   private dragging = false;
-  private swap: { id: HouseStyleId; at: number } | null = null;
 
   private leanX = new Spring(70, 9);
   private leanY = new Spring(70, 9);
@@ -253,7 +256,7 @@ export class MascotScene {
   /** Pointer distance from a prop, at the depth of that prop. */
   private apart(prop: Prop, x: number, y: number) {
     const halfHeight = Math.tan(THREE.MathUtils.degToRad(13)) * (this.camera.position.z - prop.home.z);
-    const dx = prop.object.position.x - x * halfHeight * this.camera.aspect;
+    const dx = prop.object.position.x - x * halfHeight * this.aspect;
     const dy = prop.object.position.y - y * halfHeight;
     return { dx, dy, d: Math.hypot(dx, dy) || 0.001 };
   }
@@ -276,18 +279,23 @@ export class MascotScene {
     for (const prop of this.props) this.boing(prop, 11);
   }
 
-  /** Resize to the element, never above the given pixel ratio. */
-  resize(width: number, height: number, ratio: number) {
+  /** Fit the mascot to a box. `bleed` is extra canvas on every side, so nothing is cut off when it moves. */
+  resize(width: number, height: number, ratio: number, bleed = 0) {
     if (width < 2 || height < 2) return;
+    const full = { width: width + bleed * 2, height: height + bleed * 2 };
     this.ratio = ratio;
     this.renderer.setPixelRatio(ratio);
-    this.renderer.setSize(width, height, false);
-    this.camera.aspect = width / height;
+    this.renderer.setSize(full.width, full.height, false);
+    this.aspect = width / height;
+    this.inner.set(width / full.width, height / full.height);
+    this.camera.aspect = full.width / full.height;
+    // A wider view for the extra canvas, with the mascot at the same size in the middle.
+    this.camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(13)) / this.inner.y));
     // Keep both the height and the width of the group in frame.
     // Alone, the mascot is centred. With its props it needs room for the shadow below.
     const floor = this.props.length > 0;
     const tall = (floor ? FRAME.height : 3) / this.zoom;
-    const wide = FRAME.width / this.zoom / this.camera.aspect;
+    const wide = FRAME.width / this.zoom / this.aspect;
     const distance = Math.max(tall, wide) / 2 / Math.tan(THREE.MathUtils.degToRad(13));
     this.camera.position.set(0, distance * 0.13, distance);
     this.camera.lookAt(0, floor ? -0.07 : 0, 0);
@@ -304,7 +312,7 @@ export class MascotScene {
 
   /** True when the point is on the body, so the page can show a grab cursor. */
   touches(x: number, y: number): boolean {
-    this.raycaster.setFromCamera(new THREE.Vector2(x, y), this.camera);
+    this.raycaster.setFromCamera(new THREE.Vector2(x, y).multiply(this.inner), this.camera);
     this.hit.visible = true;
     const found = this.raycaster.intersectObject(this.hit, false).length > 0;
     this.hit.visible = false;
@@ -334,16 +342,14 @@ export class MascotScene {
     this.blinkUntil = this.time + 0.12;
   }
 
-  /** Change material on the squash, so it reads as a cut and not a fade. */
-  setStyle(id: HouseStyleId, instant = false) {
+  /** Change material at once. With `bounce` the new one lands with a small hop. */
+  setStyle(id: HouseStyleId, bounce = false) {
     this.lastActive = this.time;
-    if (instant) {
-      this.show(id);
-      return;
-    }
-    this.squish.v += 13;
+    this.show(id);
+    if (!bounce) return;
+    this.squish.v += 7;
+    this.hop.v = 2.6;
     this.blink();
-    this.swap = { id, at: this.time + 0.1 };
   }
 
   private show(id: HouseStyleId) {
@@ -377,8 +383,9 @@ export class MascotScene {
     for (const s of [this.leanX, this.leanY, this.turnX, this.turnY, this.gazeX, this.gazeY, this.squish, this.hop, this.lids]) {
       s.step(dt);
     }
-    this.swayX.target = -(this.leanY.v + this.turnY.v) * 0.9;
-    this.swayY.target = (this.leanX.v + this.turnX.v) * 0.5 - this.hop.v * 0.28;
+    const drift = (v: number) => THREE.MathUtils.clamp(v, -2.2, 2.2);
+    this.swayX.target = drift(-(this.leanY.v + this.turnY.v) * 0.9);
+    this.swayY.target = drift((this.leanX.v + this.turnX.v) * 0.5 - this.hop.v * 0.28);
     this.swayX.step(dt);
     this.swayY.step(dt);
 
@@ -458,12 +465,6 @@ export class MascotScene {
   frame(seconds: number) {
     const dt = Math.min(seconds, 1 / 20);
     this.time += dt;
-    if (this.swap && this.time >= this.swap.at) {
-      this.show(this.swap.id);
-      this.swap = null;
-      this.squish.v -= 9;
-      this.hop.v = 3.4;
-    }
     const steps = Math.max(1, Math.ceil(dt / (1 / 120)));
     for (let i = 0; i < steps; i++) this.step(dt / steps);
     this.place();

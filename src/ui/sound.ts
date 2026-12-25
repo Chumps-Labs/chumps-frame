@@ -21,6 +21,8 @@ export type Tap =
   | "peel"
   | "stick"
   | "boing"
+  | "ripple" // pixels spreading over the mascot
+  | "swoosh" // sweeping pixels away
   | "done"; // the render is finished
 
 /** What a phone's motor does for each, in ms. Browsers without one ignore it. */
@@ -34,6 +36,7 @@ const BUZZ: Partial<Record<Tap, number | number[]>> = {
   peel: [4, 25, 4, 25, 8],
   stick: 20,
   boing: [10, 50, 6, 50, 4],
+  ripple: [6, 40, 6, 40, 12],
   done: [10, 50, 10, 50, 24],
 };
 
@@ -127,6 +130,32 @@ function scoreTap(audio: BaseAudioContext, out: AudioNode, kind: Tap, start: num
       click(1300, 0.8, 0, 0.024, 0.8);
       tone("sine", 170, 55, 0, 0.1, 0.75);
       break;
+    case "ripple":
+      // Small square blips climbing outward.
+      for (let i = 0; i < 9; i++) {
+        tone("square", 420 * 1.13 ** i, 430 * 1.13 ** i, i * 0.045, 0.035, 0.1 * (1 - i / 12));
+        click(2400 + i * 420, 2, i * 0.045, 0.012, 0.3);
+      }
+      tone("sine", 150, 60, 0, 0.14, 0.45);
+      break;
+    case "swoosh": {
+      // A soft brush: noise that opens up and closes again.
+      const source = audio.createBufferSource();
+      source.buffer = noiseFor(audio);
+      const band = audio.createBiquadFilter();
+      band.type = "bandpass";
+      band.Q.value = 0.9;
+      band.frequency.setValueAtTime(700 * pitch, start);
+      band.frequency.exponentialRampToValueAtTime(3400 * pitch, start + 0.13);
+      band.frequency.exponentialRampToValueAtTime(1100 * pitch, start + 0.29);
+      const level = audio.createGain();
+      level.gain.setValueAtTime(0.0001, start);
+      level.gain.exponentialRampToValueAtTime(0.34, start + 0.1);
+      level.gain.exponentialRampToValueAtTime(0.0001, start + 0.29);
+      source.connect(band).connect(level).connect(out);
+      source.start(start);
+      break;
+    }
     case "boing": {
       const source = audio.createOscillator();
       source.type = "triangle";
@@ -152,6 +181,8 @@ let output: GainNode | null = null;
 /** Play a tap, and buzz on phones that can. Silent when tap feedback is off. */
 export function tap(kind: Tap, pitch = 1) {
   if (!usePreferences.getState().taps) return;
+  // Hover sounds can come before the first tap. Browsers would hold them back and play them all at once.
+  if (!context && navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
   const audio = audioContext();
   if (!output) {
     output = audio.createGain();
