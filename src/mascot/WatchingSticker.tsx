@@ -1,0 +1,80 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { EASE, gsap, reducedMotion, T } from "@/ui/motion";
+import { Sticker } from "@/ui/Sticker";
+import { AWAKE_EYES, STICKER } from "./posters";
+
+interface WatchingStickerProps {
+  width: number;
+  tilt?: number;
+  peel?: boolean;
+  /** Eyes shut until someone comes near. */
+  sleeps?: boolean;
+  className?: string;
+}
+
+/** The furry sticker. Its pupils follow the pointer. */
+export function WatchingSticker({ width, tilt = 0, peel = false, sleeps = false, className = "" }: WatchingStickerProps) {
+  const root = useRef<HTMLDivElement>(null);
+  const [awake, setAwake] = useState(!sleeps);
+
+  useEffect(() => {
+    const el = root.current;
+    if (!el || !awake || reducedMotion()) return;
+    const pupils = [...el.querySelectorAll<HTMLElement>("[data-pupil]")];
+    const reach = width * AWAKE_EYES.radius * 0.3;
+    const moves = pupils.map((pupil) => ({
+      x: gsap.quickTo(pupil, "x", { duration: T.move, ease: EASE.settle }),
+      y: gsap.quickTo(pupil, "y", { duration: T.move, ease: EASE.settle }),
+    }));
+    const follow = (event: PointerEvent) => {
+      const box = el.getBoundingClientRect();
+      moves.forEach((move, i) => {
+        const eye = AWAKE_EYES.centres[i];
+        const dx = event.clientX - (box.left + box.width * eye.x);
+        const dy = event.clientY - (box.top + box.height * eye.y);
+        const far = Math.hypot(dx, dy) || 1;
+        const pull = Math.min(1, far / 120) * reach;
+        move.x((dx / far) * pull);
+        move.y((dy / far) * pull);
+      });
+    };
+    window.addEventListener("pointermove", follow, { passive: true });
+    return () => {
+      window.removeEventListener("pointermove", follow);
+      gsap.killTweensOf(pupils);
+    };
+  }, [awake, width]);
+
+  const pupil = width * AWAKE_EYES.radius * 1.36;
+
+  return (
+    <div
+      ref={root}
+      className={className}
+      style={{ width, height: width }}
+      onPointerEnter={() => setAwake(true)}
+      onPointerLeave={() => sleeps && setAwake(false)}
+    >
+      <Sticker src={awake ? STICKER.awake : STICKER.asleep} width={width} tilt={tilt} peel={peel}>
+        {awake &&
+          AWAKE_EYES.centres.map((eye) => (
+            <span
+              key={eye.x}
+              data-pupil
+              className="absolute rounded-full bg-[#0a0f18]"
+              style={{
+                width: pupil,
+                height: pupil,
+                left: width * eye.x - pupil / 2,
+                top: width * eye.y - pupil / 2,
+              }}
+            >
+              <span className="absolute top-[16%] left-[18%] size-[30%] rounded-full bg-white" />
+            </span>
+          ))}
+      </Sticker>
+    </div>
+  );
+}
