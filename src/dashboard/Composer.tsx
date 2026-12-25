@@ -1,0 +1,239 @@
+"use client";
+
+import { useRef, useState, type Ref } from "react";
+import { findLinks } from "@/api/mock/words";
+import type { Use } from "@/api/types";
+import type { Format, StyleId } from "@/presets/styles";
+import { Button } from "@/ui/Button";
+import { GrowingText } from "@/ui/GrowingText";
+import { Images, LinkIcon, Plus, Video } from "@/ui/icons";
+import { Keycap } from "@/ui/Keycap";
+import { Popover } from "@/ui/Popover";
+import { Segmented } from "@/ui/Segmented";
+import { TracingLine } from "@/ui/TracingLine";
+import { Attachments } from "./Attachments";
+import type { DraftAttachment } from "./store";
+import { StylePicker } from "./StylePicker";
+
+export const FORMATS = [
+  { value: "16:9", label: "16:9" },
+  { value: "9:16", label: "9:16" },
+  { value: "both", label: "Both" },
+] as const satisfies readonly { value: Format; label: string }[];
+
+export interface ComposerProps {
+  text: string;
+  onText: (text: string) => void;
+  style: StyleId;
+  onStyle: (style: StyleId) => void;
+  format: Format;
+  onFormat: (format: Format) => void;
+  attachments: DraftAttachment[];
+  onAttachment: (id: string, next: { use?: Use; note?: string }) => void;
+  onRemove: (id: string) => void;
+  onRemovePicture: (id: string, pictureId: string) => void;
+  onFiles: (files: File[]) => void;
+  onLink: (link: string) => void;
+  notice?: string;
+  working: boolean;
+  onSend: () => void;
+  onStop: () => void;
+  /** After the first film the field asks for changes instead. */
+  following?: boolean;
+  hint?: boolean;
+  inputRef?: Ref<HTMLTextAreaElement>;
+}
+
+const ITEM = "press flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left font-medium hover:bg-ground";
+
+function AddMenu({ onFiles, onLink }: Pick<ComposerProps, "onFiles" | "onLink">) {
+  const [asking, setAsking] = useState(false);
+  const [link, setLink] = useState("");
+  const images = useRef<HTMLInputElement>(null);
+  const video = useRef<HTMLInputElement>(null);
+
+  const pick = (input: HTMLInputElement | null) => {
+    if (!input?.files?.length) return;
+    onFiles([...input.files]);
+    input.value = "";
+  };
+
+  return (
+    <>
+      <input ref={video} type="file" hidden accept="video/mp4,video/webm,video/quicktime,.mov" onChange={() => pick(video.current)} />
+      <input ref={images} type="file" hidden multiple accept="image/*" onChange={() => pick(images.current)} />
+      <Popover
+        label="Add a reference"
+        anchor="host"
+        panelClassName="bottom-[calc(100%+8px)] left-0 w-[300px] max-w-full p-2"
+        triggerClassName="icon-btn press"
+        trigger={<Plus className="icon" aria-hidden />}
+      >
+        {(close) =>
+          asking ? (
+            <form
+              className="grid gap-2 p-1"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!link.trim()) return;
+                onLink(link);
+                setLink("");
+                setAsking(false);
+                close();
+              }}
+            >
+              <label htmlFor="add-link" className="font-medium">
+                Web address
+              </label>
+              <input
+                id="add-link"
+                type="text"
+                inputMode="url"
+                autoFocus
+                autoComplete="off"
+                value={link}
+                onChange={(event) => setLink(event.target.value)}
+                placeholder="yourproduct.com"
+                className="min-h-10 w-full rounded-lg border border-line px-3 placeholder:text-ink-2"
+              />
+              <div className="flex gap-2">
+                <Button type="submit" size="m" disabled={!link.trim()}>
+                  Add
+                </Button>
+                <Button variant="quiet" size="m" onClick={() => setAsking(false)}>
+                  Back
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <button type="button" className={ITEM} onClick={() => setAsking(true)}>
+                <LinkIcon className="icon" aria-hidden />
+                Add a link
+              </button>
+              <button
+                type="button"
+                className={ITEM}
+                onClick={() => {
+                  close();
+                  video.current?.click();
+                }}
+              >
+                <Video className="icon" aria-hidden />
+                Upload a video
+              </button>
+              <button
+                type="button"
+                className={ITEM}
+                onClick={() => {
+                  close();
+                  images.current?.click();
+                }}
+              >
+                <Images className="icon" aria-hidden />
+                Upload images
+              </button>
+            </>
+          )
+        }
+      </Popover>
+    </>
+  );
+}
+
+/** One box: words, references, style, format, send. */
+export function Composer({
+  text,
+  onText,
+  style,
+  onStyle,
+  format,
+  onFormat,
+  attachments,
+  onAttachment,
+  onRemove,
+  onRemovePicture,
+  onFiles,
+  onLink,
+  notice,
+  working,
+  onSend,
+  onStop,
+  following,
+  hint,
+  inputRef,
+}: ComposerProps) {
+  const reading = attachments.some((a) => a.state === "reading");
+  const ready = Boolean(text.trim()) || attachments.some((a) => a.state === "ready");
+
+  return (
+    <div>
+      <div className="card relative">
+        <TracingLine working={working} />
+        <Attachments
+          items={attachments}
+          onChange={onAttachment}
+          onRemove={onRemove}
+          onRemovePicture={onRemovePicture}
+        />
+        <GrowingText
+          ref={inputRef}
+          value={text}
+          onChange={(event) => onText(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            if (!working && !reading && ready) onSend();
+          }}
+          onPaste={(event) => {
+            if (event.clipboardData.files.length) return;
+            const pasted = event.clipboardData.getData("text").trim();
+            const [link] = findLinks(pasted);
+            if (link && link === pasted && !text.trim()) {
+              event.preventDefault();
+              onLink(pasted);
+            }
+          }}
+          enterKeyHint="send"
+          aria-label={following ? "Ask for a change" : "Describe your film"}
+          placeholder={following ? "Ask for a change" : "Describe your film, or paste your product’s link"}
+          className="scroll-thin max-h-[38vh] min-h-[60px] overflow-y-auto bg-transparent px-4 pt-4 pb-2 text-[17px] outline-none placeholder:text-ink-2"
+        />
+        <div className="flex flex-wrap items-center gap-x-1 gap-y-2 p-2">
+          <AddMenu onFiles={onFiles} onLink={onLink} />
+          <StylePicker value={style} onChange={onStyle} />
+          <Segmented label="Format" options={FORMATS} value={format} onChange={onFormat} />
+          <div className="ml-auto">
+            {working ? (
+              <Button variant="ink" size="m" onClick={onStop}>
+                Stop
+              </Button>
+            ) : (
+              <Button size="m" onClick={onSend} disabled={!ready || reading}>
+                Send
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+      <div className="mt-2 flex min-h-6 flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[15px] text-ink-2">
+        {notice ? (
+          <p role="alert" className="text-bad">
+            {notice}
+          </p>
+        ) : (
+          hint && (
+            <p className="flex flex-wrap items-center gap-2 pointer-coarse:hidden">
+              <Keycap label="Enter" match="Enter" /> sends
+              <span className="ml-2 inline-flex gap-1">
+                <Keycap label="Shift" match="Shift" />
+                <Keycap label="Enter" match="Enter" />
+              </span>
+              adds a line
+            </p>
+          )
+        )}
+      </div>
+    </div>
+  );
+}
