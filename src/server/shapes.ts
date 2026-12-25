@@ -23,7 +23,7 @@ const shot = z.object({
   style: houseStyle.optional(),
 });
 
-export const boardShape = z.object({
+const boardShape = z.object({
   name: z.string().max(120),
   link: z.string().max(300).optional(),
   bpm: z.number().min(40).max(220),

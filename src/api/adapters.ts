@@ -7,7 +7,7 @@
  * them is null the app stays in demo mode, even if the engine is running.
  */
 
-export const ENGINE_COMMANDS = [
+const ENGINE_COMMANDS = [
   "capture",
   "screenshot",
   "plan",
@@ -24,7 +24,7 @@ export const ENGINE_COMMANDS = [
   "make",
   "look",
 ] as const;
-export type EngineCommand = (typeof ENGINE_COMMANDS)[number];
+type EngineCommand = (typeof ENGINE_COMMANDS)[number];
 
 /** Find known command names anywhere in the answer to GET /v1, without assuming its layout. */
 export function readCommands(answer: unknown): EngineCommand[] {
@@ -36,7 +36,7 @@ type ToEngine = (input: unknown) => unknown;
 type FromEngine = (answer: unknown) => unknown;
 
 /** Fill these from `GET /v1`, `pnpm mgs guide` and the existing web app, then live mode switches itself on. */
-export const SHAPES: Record<"capture" | "screenshot" | "outline" | "write" | "check" | "render", { send: ToEngine; read: FromEngine } | null> & {
+const SHAPES: Record<"capture" | "screenshot" | "outline" | "write" | "check" | "render", { send: ToEngine; read: FromEngine } | null> & {
   job: FromEngine | null;
 } = {
   capture: null,

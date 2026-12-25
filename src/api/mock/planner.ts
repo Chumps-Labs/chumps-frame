@@ -5,7 +5,7 @@ import { newId, type SiteFacts } from "../types";
 import { lookNotes, readLook } from "./look";
 import { capital, clean, describe, findName, formatIn, line, listIn, propFor, secondsIn, sentences, spellDecades, subjectIn, subjectOf, tempoIn, withoutLinks } from "./words";
 
-export interface PlanInput {
+interface PlanInput {
   brief: string;
   style: StyleId;
   site?: SiteFacts;

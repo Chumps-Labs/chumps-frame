@@ -1,7 +1,6 @@
 import type { SVGProps } from "react";
 
 /** The one icon set: Pixelarticons, on its own 24 px grid. Import icons from here only. */
-export { ArrowUp } from "pixelarticons/react/ArrowUp.js";
 export { Check } from "pixelarticons/react/Check.js";
 export { ChevronDown } from "pixelarticons/react/ChevronDown.js";
 export { ChevronUp } from "pixelarticons/react/ChevronUp.js";
@@ -18,11 +17,8 @@ export { Pause } from "pixelarticons/react/Pause.js";
 export { Pencil } from "pixelarticons/react/Pencil.js";
 export { Play } from "pixelarticons/react/Play.js";
 export { Plus } from "pixelarticons/react/Plus.js";
-export { Reload } from "pixelarticons/react/Reload.js";
 export { Settings2 } from "pixelarticons/react/Settings2.js";
-export { StopSolid } from "pixelarticons/react/StopSolid.js";
 export { Trash } from "pixelarticons/react/Trash.js";
-export { Undo } from "pixelarticons/react/Undo.js";
 export { Video } from "pixelarticons/react/Video.js";
 export { Volume2 } from "pixelarticons/react/Volume2.js";
 export { VolumeX } from "pixelarticons/react/VolumeX.js";

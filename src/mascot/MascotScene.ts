@@ -51,7 +51,7 @@ export interface Pose {
   blank?: boolean; // turn the pupils away, for stickers that draw their own
 }
 
-export interface MascotOptions {
+interface MascotOptions {
   canvas: HTMLCanvasElement;
   style: HouseStyleId;
   props?: boolean;
@@ -61,7 +61,7 @@ export interface MascotOptions {
 }
 
 /** The space the whole group needs, in scene units. Posters are drawn at this ratio. */
-export const FRAME = { width: 3.96, height: 3.12 };
+const FRAME = { width: 3.96, height: 3.12 };
 
 const REST = { yaw: -0.36, pitch: 0.11, roll: 0.085 };
 const LEAN = THREE.MathUtils.degToRad(8);

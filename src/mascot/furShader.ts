@@ -6,12 +6,12 @@ import * as THREE from "three";
  * strand at that height, so the stack reads as hair.
  */
 
-export interface FaceMask {
+interface FaceMask {
   eyes: THREE.Vector3; // x offset, y, radius
   bars: THREE.Vector4[]; // centre x, centre y, half width, half height
 }
 
-export interface FurOptions {
+interface FurOptions {
   root: string;
   mid: string;
   tip: string;

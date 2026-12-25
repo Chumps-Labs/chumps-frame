@@ -3,7 +3,7 @@ import { newId, PlainError, type PictureRef } from "./types";
 /** Pictures are prepared in the browser: scaled down, or taken out of a video as still frames. */
 
 export const FRAME_COUNT = 6;
-export const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
 const LONGEST = 1280;
 

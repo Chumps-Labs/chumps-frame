@@ -2,7 +2,7 @@ import { drawFilm, type FilmAssets } from "./render";
 import { filmSeconds } from "./timing";
 import type { Frame, Storyboard } from "./types";
 
-export interface RenderedFile {
+interface RenderedFile {
   blob: Blob;
   extension: "mp4" | "webm";
 }
@@ -17,7 +17,7 @@ interface EncodeJob {
 }
 
 const FPS = 30;
-export const FRAME_SIZE: Record<Frame, [number, number]> = { "16:9": [1920, 1080], "9:16": [1080, 1920] };
+const FRAME_SIZE: Record<Frame, [number, number]> = { "16:9": [1920, 1080], "9:16": [1080, 1920] };
 
 const stopped = () => new DOMException("Stopped", "AbortError");
 

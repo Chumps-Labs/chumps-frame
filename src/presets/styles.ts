@@ -2,11 +2,9 @@ export type HouseStyleId = "draw" | "sew" | "print" | "build" | "pour" | "machin
 export type StyleId = HouseStyleId | "custom";
 export type Format = "16:9" | "9:16" | "both";
 
-export interface HouseStyle {
+interface HouseStyle {
   id: HouseStyleId;
   name: string;
-  /** One plain line on what it looks like. */
-  look: string;
   /** The direction.md preset sent with the film. */
   direction: string;
 }
@@ -17,7 +15,6 @@ export const HOUSE_STYLES: HouseStyle[] = [
   {
     id: "draw",
     name: "Draw it",
-    look: "Ink on white paper",
     direction: direction("Draw it", [
       "Ink lines on white paper. Nothing is filled unless it matters.",
       "Marker lettering, written on from left to right.",
@@ -29,7 +26,6 @@ export const HOUSE_STYLES: HouseStyle[] = [
   {
     id: "sew",
     name: "Sew it",
-    look: "Felt, fur and thread",
     direction: direction("Sew it", [
       "Forest twill underneath, felt patches on top, white thread holding them down.",
       "Heavy slab letters with a stitch running inside each one.",
@@ -41,7 +37,6 @@ export const HOUSE_STYLES: HouseStyle[] = [
   {
     id: "print",
     name: "Print it",
-    look: "Flat ink, off register",
     direction: direction("Print it", [
       "Three inks on white stock: cobalt, magenta and yellow. Overlaps are allowed to mix.",
       "Tall condensed capitals, always slightly off register.",
@@ -53,7 +48,6 @@ export const HOUSE_STYLES: HouseStyle[] = [
   {
     id: "build",
     name: "Build it",
-    look: "Cut card and clay",
     direction: direction("Build it", [
       "A night scene cut from card, in layers, with hard shadows.",
       "Chunky serif letters, each one its own piece of paper.",
@@ -65,7 +59,6 @@ export const HOUSE_STYLES: HouseStyle[] = [
   {
     id: "pour",
     name: "Pour it",
-    look: "Glossy jelly",
     direction: direction("Pour it", [
       "Everything is wet, pink and glossy, with mint as the second colour.",
       "Fat round letters that drop in, squash and settle.",
@@ -77,7 +70,6 @@ export const HOUSE_STYLES: HouseStyle[] = [
   {
     id: "machine",
     name: "Machine it",
-    look: "Brushed metal",
     direction: direction("Machine it", [
       "Black brushed metal with one lime light.",
       "Tight capitals, engraved, with small mono labels.",

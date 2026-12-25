@@ -21,7 +21,7 @@ export const FORMATS = [
   { value: "both", label: "Both" },
 ] as const satisfies readonly { value: Format; label: string }[];
 
-export interface ComposerProps {
+interface ComposerProps {
   text: string;
   onText: (text: string) => void;
   style: StyleId;

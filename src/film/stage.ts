@@ -69,7 +69,7 @@ export const VOICES: Record<TypeVoice, VoiceFont> = {
 export const fontOf = (voice: TypeVoice, size: number) =>
   `${VOICES[voice].weight} ${size}px "${VOICES[voice].family}"`;
 
-export interface Word {
+interface Word {
   text: string;
   x: number;
   y: number;
@@ -78,7 +78,7 @@ export interface Word {
   line: number;
 }
 
-export interface TextBlock {
+interface TextBlock {
   size: number;
   words: Word[];
   w: number;

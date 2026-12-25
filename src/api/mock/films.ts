@@ -37,14 +37,14 @@ export const BRAND_FILM: Storyboard = {
   ],
 };
 
-export const HERO_LOOP: Storyboard = {
+const HERO_LOOP: Storyboard = {
   ...BRAND_FILM,
   shots: [{ id: "h1", kind: "split", text: "LAUNCH", beats: 8 }],
 };
 
 const TALLYPORT_BASE = { name: "Tallyport", link: "tallyport.example", bpm: 118 } as const;
 
-export const TALLYPORT_FEATURE: Storyboard = {
+const TALLYPORT_FEATURE: Storyboard = {
   ...TALLYPORT_BASE,
   style: "print",
   notes: STYLE_BY_ID.print.direction,
@@ -58,7 +58,7 @@ export const TALLYPORT_FEATURE: Storyboard = {
   ],
 };
 
-export const TALLYPORT_PREVIEW: Storyboard = {
+const TALLYPORT_PREVIEW: Storyboard = {
   ...TALLYPORT_BASE,
   style: "pour",
   notes: STYLE_BY_ID.pour.direction,
@@ -84,15 +84,14 @@ export const TALLYPORT_PROCESS: Storyboard = {
 
 export interface WorkFilm {
   use: string;
-  title: string;
   board: Storyboard;
   frame: Frame;
 }
 
 /** Only uses that have a real film are listed. */
 export const WORK: WorkFilm[] = [
-  { use: "Launch", title: "Chumps Motion Lab", board: BRAND_FILM, frame: "16:9" },
-  { use: "Feature", title: "Tallyport", board: TALLYPORT_FEATURE, frame: "16:9" },
-  { use: "Hero loop", title: "Chumps Motion Lab", board: HERO_LOOP, frame: "16:9" },
-  { use: "App preview", title: "Tallyport", board: TALLYPORT_PREVIEW, frame: "9:16" },
+  { use: "Launch", board: BRAND_FILM, frame: "16:9" },
+  { use: "Feature", board: TALLYPORT_FEATURE, frame: "16:9" },
+  { use: "Hero loop", board: HERO_LOOP, frame: "16:9" },
+  { use: "App preview", board: TALLYPORT_PREVIEW, frame: "9:16" },
 ];

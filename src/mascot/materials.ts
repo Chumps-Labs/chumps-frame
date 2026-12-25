@@ -19,7 +19,6 @@ const EYE = { x: 0.41, y: 0.29, r: 0.275 };
 const BAR = { w: 0.185, base: -0.64, xs: [-0.465, -0.155, 0.155, 0.465], hs: [0.21, 0.48, 0.34, 0.21] };
 
 export const EYE_CENTRES = [-EYE.x, EYE.x].map((x) => new THREE.Vector3(x, EYE.y, HALF.z + EYE.r * 0.8));
-export const EYE_RADIUS = EYE.r;
 const ARC = 0.72;
 
 /** A cube with soft, slightly swollen sides and exact normals. */

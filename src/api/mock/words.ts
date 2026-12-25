@@ -13,7 +13,7 @@ const BREAKS = new Set("and so but because which that while without when".split(
 const bare = (word: string) => word.toLowerCase().replace(/[^\p{L}\p{N}'’]/gu, "");
 
 /** Cut a long line at a natural break. */
-export function shorten(text: string, limit = 9): string {
+function shorten(text: string, limit = 9): string {
   const words = clean(text).split(" ");
   if (words.length <= limit) return words.join(" ");
   for (let i = Math.min(limit, words.length - 1); i >= 4; i--) {
@@ -118,7 +118,7 @@ function partsOf(tail: string, enough: number): string[] {
   return parts.slice(0, 4).map((part) => capital(part));
 }
 
-export interface Listed {
+interface Listed {
   /** What the list is about, when the sentence says so before a colon or a dash. */
   head: string;
   items: string[];

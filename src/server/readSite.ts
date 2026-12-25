@@ -46,7 +46,7 @@ for (const [net, bits] of [
   PRIVATE.addSubnet(net, bits, "ipv6");
 }
 
-export function isPrivateAddress(address: string): boolean {
+function isPrivateAddress(address: string): boolean {
   const mapped = address.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i)?.[1];
   if (mapped) return isPrivateAddress(mapped);
   const family = isIP(address);
@@ -55,7 +55,7 @@ export function isPrivateAddress(address: string): boolean {
   return PRIVATE.check(address, family === 6 ? "ipv6" : "ipv4");
 }
 
-export function parseLink(raw: string): URL {
+function parseLink(raw: string): URL {
   const text = raw.trim();
   let url: URL;
   try {
