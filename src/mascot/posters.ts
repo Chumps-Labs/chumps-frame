@@ -15,8 +15,8 @@ export const STICKER = {
 /** Where the eyes sit in the awake sticker, as fractions of its size. */
 export const AWAKE_EYES = {
   centres: [
-    { x: 0.3181, y: 0.4767 },
-    { x: 0.5687, y: 0.4662 },
+    { x: 0.2796, y: 0.4425 },
+    { x: 0.5861, y: 0.4426 },
   ],
-  radius: 0.086,
+  radius: 0.1,
 };
