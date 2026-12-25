@@ -1,0 +1,218 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { WatchingSticker } from "@/mascot/WatchingSticker";
+import { isStyleId } from "@/presets/styles";
+import { Button, IconButton } from "@/ui/Button";
+import { Layout } from "@/ui/icons";
+import { useLoadPreferences, usePreferences } from "@/ui/preferences";
+import { Composer } from "./Composer";
+import { PreviewPanel } from "./PreviewPanel";
+import { Settings } from "./Settings";
+import { Sidebar } from "./Sidebar";
+import { StatusBar } from "./StatusBar";
+import { useStudio } from "./store";
+import { Thread } from "./Thread";
+
+const isTyping = (target: EventTarget | null) =>
+  target instanceof HTMLElement && (target.isContentEditable || /^(?:INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+
+/** A normal chat: past films on the left, the conversation in the middle, the film on the right. */
+export function Dashboard() {
+  useLoadPreferences();
+  const id = usePathname().split("/")[2] ?? null;
+  const input = useRef<HTMLTextAreaElement>(null);
+  const [sidebar, setSidebar] = useState(true);
+  const [drawer, setDrawer] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [dropping, setDropping] = useState(false);
+
+  const film = useStudio((s) => s.film);
+  const opening = useStudio((s) => s.opening);
+  const draft = useStudio((s) => s.draft);
+  const notice = useStudio((s) => s.notice);
+  const working = useStudio((s) => Boolean(s.work));
+  const messages = useStudio((s) => s.messages.length);
+  const versions = useStudio((s) => s.versions.length);
+  const panelOpen = useStudio((s) => s.panel.open);
+  const studio = useStudio.getState();
+
+  useEffect(() => {
+    const { start, setDraft } = useStudio.getState();
+    start();
+    // The style picked on the landing page wins over the saved default.
+    const chosen = new URLSearchParams(window.location.search).get("style");
+    const saved = usePreferences.getState();
+    setDraft({ style: isStyleId(chosen) ? chosen : saved.style, format: saved.format });
+  }, []);
+
+  useEffect(() => {
+    if (id) void useStudio.getState().open(id);
+    else useStudio.getState().clear();
+  }, [id]);
+
+  useEffect(() => {
+    const keys = (event: KeyboardEvent) => {
+      if (event.key === "/" && !isTyping(event.target) && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        input.current?.focus();
+      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "b") {
+        event.preventDefault();
+        if (window.matchMedia("(min-width: 1024px)").matches) setSidebar((open) => !open);
+        else setDrawer((open) => !open);
+      } else if (event.key === "Escape" && !document.querySelector("dialog[open]")) {
+        setDrawer((open) => {
+          if (!open) useStudio.getState().setPanel({ open: false });
+          return false;
+        });
+      }
+    };
+    const paste = (event: ClipboardEvent) => {
+      const files = [...(event.clipboardData?.files ?? [])];
+      if (!files.length) return;
+      event.preventDefault();
+      useStudio.getState().addFiles(files);
+    };
+    window.addEventListener("keydown", keys);
+    window.addEventListener("paste", paste);
+    return () => {
+      window.removeEventListener("keydown", keys);
+      window.removeEventListener("paste", paste);
+    };
+  }, []);
+
+  const composer = (
+    <Composer
+      inputRef={input}
+      text={draft.text}
+      onText={(text) => studio.setDraft({ text })}
+      style={draft.style}
+      onStyle={(style) => studio.setDraft({ style })}
+      format={draft.format}
+      onFormat={(format) => studio.setDraft({ format })}
+      attachments={draft.attachments}
+      onAttachment={studio.changeAttachment}
+      onRemove={studio.removeAttachment}
+      onRemovePicture={studio.removePicture}
+      onFiles={studio.addFiles}
+      onLink={studio.addLink}
+      notice={notice}
+      working={working}
+      onSend={studio.send}
+      onStop={studio.stop}
+      following={versions > 0}
+      hint={!film}
+    />
+  );
+
+  const side = (
+    <Sidebar
+      onHide={() => {
+        setSidebar(false);
+        setDrawer(false);
+      }}
+      onSettings={() => {
+        setDrawer(false);
+        setSettings(true);
+      }}
+      onChoose={() => setDrawer(false)}
+    />
+  );
+
+  return (
+    <div
+      className="flex h-dvh flex-col overflow-hidden"
+      onDragOver={(event) => {
+        if (![...event.dataTransfer.types].includes("Files")) return;
+        event.preventDefault();
+        setDropping(true);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        setDropping(false);
+        const files = [...event.dataTransfer.files];
+        if (files.length) studio.addFiles(files);
+      }}
+    >
+      <div className="flex min-h-0 flex-1">
+        {sidebar && <div className="hidden flex-none lg:block">{side}</div>}
+        {drawer && (
+          <div className="fixed inset-0 z-50 flex lg:hidden">
+            {side}
+            <button type="button" aria-label="Close menu" className="flex-1 bg-ink/50" onClick={() => setDrawer(false)} />
+          </div>
+        )}
+
+        <main id="main" className="on-ground relative flex min-w-0 flex-1 flex-col">
+          <div className="flex min-h-14 flex-none items-center gap-2 px-3 pt-2">
+            <span className={sidebar ? "lg:hidden" : ""}>
+              <IconButton
+                label="Show sidebar"
+                onClick={() => {
+                  if (window.matchMedia("(min-width: 1024px)").matches) setSidebar(true);
+                  else setDrawer(true);
+                }}
+              >
+                <Layout className="icon" aria-hidden />
+              </IconButton>
+            </span>
+            {film && <h1 className="min-w-0 px-1 py-1 text-lg leading-snug tracking-[-0.02em]">{film.name}</h1>}
+            {versions > 0 && !panelOpen && (
+              <span className="ml-auto">
+                <Button variant="secondary" size="m" onClick={() => studio.setPanel({ open: true })}>
+                  Preview
+                </Button>
+              </span>
+            )}
+          </div>
+
+          {opening === "yes" ? (
+            <p className="mx-auto w-full max-w-[760px] flex-1 px-4 pt-4 text-ink-2">Opening your film</p>
+          ) : opening === "missing" || opening === "failed" ? (
+            <div className="mx-auto grid w-full max-w-[760px] flex-1 content-start justify-items-start gap-4 px-4 pt-4">
+              <p>
+                {opening === "missing"
+                  ? "That film is not here. It may have been made in another browser."
+                  : "That film did not load. Check your connection, then retry."}
+              </p>
+              {opening === "failed" && id ? (
+                <Button variant="secondary" size="m" onClick={() => void studio.open(id)}>
+                  Retry
+                </Button>
+              ) : (
+                <Button href="/films">New film</Button>
+              )}
+            </div>
+          ) : messages > 0 ? (
+            <>
+              <Thread />
+              <div className="mx-auto w-full max-w-[760px] flex-none px-4 pb-1">{composer}</div>
+            </>
+          ) : (
+            <div className="scroll-thin flex flex-1 flex-col overflow-y-auto">
+              <div className="m-auto w-full max-w-[760px] px-4 pt-2 pb-[6vh]">
+                <WatchingSticker width={184} tilt={-4} className="-ml-6" />
+                <h1 className="mt-1 mb-6 text-[clamp(34px,4.6vw,56px)] tracking-[-0.045em]">What are we launching?</h1>
+                {composer}
+              </div>
+            </div>
+          )}
+
+          {dropping && (
+            <div className="pointer-events-none absolute inset-3 z-30 grid place-items-center rounded-xl border-2 border-blue bg-ground">
+              <p className="text-xl font-medium">Drop images or a video here</p>
+            </div>
+          )}
+        </main>
+
+        <PreviewPanel />
+      </div>
+      <StatusBar />
+      <Settings open={settings} onClose={() => setSettings(false)} />
+    </div>
+  );
+}

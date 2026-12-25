@@ -1,0 +1,97 @@
+"use client";
+
+import Link from "next/link";
+import { AppIcon } from "@/mascot/AppIcon";
+import { Button, IconButton } from "@/ui/Button";
+import { dayGroup, humanDate, type DayGroup } from "@/ui/dates";
+import { Layout, Plus, Settings2 } from "@/ui/icons";
+import { useStudio } from "./store";
+
+const GROUPS: DayGroup[] = ["Today", "Yesterday", "Earlier"];
+
+interface SidebarProps {
+  onHide: () => void;
+  onSettings: () => void;
+  /** Close the drawer after a choice on small screens. */
+  onChoose: () => void;
+}
+
+export function Sidebar({ onHide, onSettings, onChoose }: SidebarProps) {
+  const films = useStudio((s) => s.films);
+  const state = useStudio((s) => s.filmsState);
+  const current = useStudio((s) => s.film?.id);
+  const working = useStudio((s) => Boolean(s.work));
+  const { start } = useStudio.getState();
+
+  return (
+    <aside aria-label="Sidebar" className="on-ground flex h-full w-[260px] flex-col border-r border-line bg-ground">
+      <div className="flex items-center gap-1 pt-3 pr-2 pb-3 pl-4">
+        <Link href="/" className="flex min-w-0 items-center gap-2 rounded-lg text-base leading-tight font-semibold tracking-[-0.025em]">
+          <AppIcon size={30} working={working} />
+          Chumps Motion Lab
+        </Link>
+        <IconButton label="Hide sidebar" onClick={onHide} className="ml-auto">
+          <Layout className="icon" aria-hidden />
+        </IconButton>
+      </div>
+      <div className="px-3">
+        <Link
+          href="/films"
+          onClick={onChoose}
+          className="press flex min-h-11 items-center gap-2 rounded-lg border border-line bg-surface px-3 font-medium hover:border-ink"
+        >
+          <Plus className="icon" aria-hidden />
+          New film
+        </Link>
+      </div>
+
+      <nav aria-label="Past films" className="scroll-thin mt-4 min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+        {state === "loading" && !films.length && <p className="px-3 text-base text-ink-2">Loading your films</p>}
+        {state === "failed" && (
+          <div className="mb-5 grid justify-items-start gap-2 px-3 text-base">
+            <p>Your films did not load.</p>
+            <Button variant="secondary" size="m" onClick={start}>
+              Retry
+            </Button>
+          </div>
+        )}
+        {state === "ready" && !films.length && <p className="px-3 text-base text-ink-2">Films you make are listed here.</p>}
+        {GROUPS.map((group) => {
+          const list = films.filter((film) => dayGroup(film.updatedAt) === group);
+          if (!list.length) return null;
+          return (
+            <section key={group} className="mb-4">
+              <h2 className="px-3 pb-1 text-base font-medium tracking-normal text-ink-2">{group}</h2>
+              <ul className="grid gap-0.5">
+                {list.map((film) => (
+                  <li key={film.id}>
+                    <Link
+                      href={`/films/${film.id}`}
+                      onClick={onChoose}
+                      aria-current={film.id === current ? "page" : undefined}
+                      className={`block rounded-lg px-3 py-2 leading-snug ${film.id === current ? "bg-surface" : "hover:bg-surface"}`}
+                    >
+                      <span className="block font-medium">{film.name}</span>
+                      <span className="block text-[15px] text-ink-2">{humanDate(film.updatedAt)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+      </nav>
+
+      <div className="border-t border-line p-3">
+        <button
+          type="button"
+          onClick={onSettings}
+          className="press flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left font-medium hover:bg-surface"
+        >
+          <Settings2 className="icon" aria-hidden />
+          Settings
+        </button>
+      </div>
+    </aside>
+  );
+}
