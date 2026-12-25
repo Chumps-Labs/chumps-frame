@@ -45,7 +45,10 @@ const VERTEX = /* glsl */ `
     vW = wob;
     float len = uLength*(.72+.56*vnoise(position*2.6+7.));
     vec3 dir = normalize(normal + wob*1.05);
-    vec3 p = position + dir*len*aShell + (uSway + vec3(0.,-.34,0.))*len*aShell*aShell;
+    // Movement turns a strand but never makes it longer, so the shells stay close and the fur stays dense.
+    vec3 sway = uSway*(.8/(.8+length(uSway)));
+    vec3 bent = dir + (sway + vec3(0.,-.34,0.))*aShell;
+    vec3 p = position + normalize(bent)*len*aShell;
     vec4 world = modelMatrix*vec4(p,1.);
     vN = normalize(mat3(modelMatrix)*normalize(normal + wob*.9));
     vV = normalize(cameraPosition-world.xyz);
