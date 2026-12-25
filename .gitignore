@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+
+# Build output
+.next/
+out/
+build/
+next-env.d.ts
+*.tsbuildinfo
+
+# Secrets: every env file except the example
+.env*
+!.env.example
+*.pem
+*.key
+
+# Logs
+*.log
+logs/
+
+# Database dumps
+*.dump
+*.sql.gz
+
+# Editor, OS and local tool settings
+.vscode/
+.idea/
+.claude/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Test and screenshot output
+coverage/
+.shots/
+
+# Internal notes
+docs/
