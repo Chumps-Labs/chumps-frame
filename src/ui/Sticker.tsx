@@ -2,35 +2,54 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import { EASE, gsap, reducedMotion, T } from "./motion";
+import { tap } from "./sound";
 
 interface StickerProps {
   src: string;
   width: number;
   tilt?: number;
-  /** Lift the corner on hover and let it be dragged. Landing page only. */
+  /** Let it be peeled off, carried and pasted somewhere else. Landing page only. */
   peel?: boolean;
   className?: string;
   children?: ReactNode;
 }
 
-/** Die-cut art. On the landing page a corner lifts on hover, and it springs home after a drag. */
+/** A press that travels less than this is a tap. */
+const SLOP = 6;
+/** Let go this close to where it came from and it goes back exactly there. */
+const HOME = 44;
+const CORNER = 0.57;
+
+/**
+ * Die-cut art. A corner lifts on hover. A tap peels the whole sticker off and it follows the
+ * pointer until the next tap pastes it. Dragging does the same in one movement. Esc puts it back.
+ */
 export function Sticker({ src, width, tilt = 0, peel = false, className = "", children }: StickerProps) {
-  const root = useRef<HTMLDivElement>(null);
+  const place = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const front = useRef<HTMLDivElement>(null);
   const shadow = useRef<HTMLDivElement>(null);
   const flap = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const el = root.current;
+    const home = place.current;
+    const el = body.current;
     const face = front.current;
     const back = flap.current;
     const under = shadow.current;
-    if (!el || !face || !back || !under || !peel) return;
+    if (!home || !el || !face || !back || !under || !peel) return;
 
     const state = { fold: 0 };
+    let held = false;
+    let press: { x: number; y: number; dx: number; dy: number; moved: boolean } | null = null;
+    let dragged = false;
+    /** The last pointer place while carrying, and how far it is from the sticker's middle. */
+    let hand = { x: 0, y: 0, dx: 0, dy: 0 };
+
+    /** 0 is flat, 1 has the diagonal folded, 2 is turned right over. */
     const paint = () => {
       const size = el.offsetWidth;
-      const f = state.fold * size;
+      const f = Math.min(state.fold, 1.98) * size;
       if (f < 1) {
         face.style.clipPath = under.style.clipPath = "none";
         back.style.visibility = "hidden";
@@ -38,42 +57,166 @@ export function Sticker({ src, width, tilt = 0, peel = false, className = "", ch
       }
       // Everything past the line x + y = c is folded back over it.
       const c = size * 2 - f;
-      const kept = `polygon(0 0, ${size}px 0, ${size}px ${size - f}px, ${size - f}px ${size}px, 0 ${size}px)`;
-      face.style.clipPath = kept;
-      under.style.clipPath = kept;
+      const [kept, turned] =
+        f <= size
+          ? [
+              `polygon(0 0, ${size}px 0, ${size}px ${size - f}px, ${size - f}px ${size}px, 0 ${size}px)`,
+              `polygon(${size}px ${size - f}px, ${size}px ${size}px, ${size - f}px ${size}px)`,
+            ]
+          : [
+              `polygon(0 0, ${c}px 0, 0 ${c}px)`,
+              `polygon(${c}px 0, ${size}px 0, ${size}px ${size}px, 0 ${size}px, 0 ${c}px)`,
+            ];
+      face.style.clipPath = under.style.clipPath = kept;
       back.style.visibility = "visible";
-      back.style.clipPath = `polygon(${size}px ${size - f}px, ${size}px ${size}px, ${size - f}px ${size}px)`;
+      back.style.clipPath = turned;
       back.style.transform = `matrix(0, -1, -1, 0, ${c}, ${c})`;
     };
     paint();
 
-    const fold = (to: number) => {
+    const fold = (to: number, duration: number = T.move) => {
+      gsap.killTweensOf(state);
       if (reducedMotion()) return;
-      gsap.to(state, { fold: to, duration: T.move, ease: EASE.settle, overwrite: true, onUpdate: paint });
+      gsap.to(state, { fold: to, duration, ease: EASE.settle, onUpdate: paint });
     };
-    let start: { x: number; y: number } | null = null;
+
+    /** Offsets from home that put the sticker's middle under a point, kept inside the page. */
+    const offsetsFor = (x: number, y: number) => {
+      const box = home.getBoundingClientRect();
+      const half = el.offsetWidth / 2;
+      const page = document.documentElement;
+      const top = half - window.scrollY;
+      return {
+        x: gsap.utils.clamp(half, page.clientWidth - half, x) - (box.left + half),
+        y: gsap.utils.clamp(top, page.scrollHeight - half - window.scrollY, y) - (box.top + half),
+      };
+    };
+
+    const follow = (x: number, y: number) => {
+      const lean = gsap.utils.clamp(-16, 16, (x - hand.x) * 0.9);
+      hand = { ...hand, x, y };
+      gsap.to(el, {
+        ...offsetsFor(x - hand.dx, y - hand.dy),
+        rotation: tilt + lean,
+        duration: reducedMotion() ? 0 : 0.14,
+        ease: EASE.settle,
+        overwrite: "auto",
+      });
+    };
+
+    const lift = () => {
+      held = true;
+      home.dataset.off = "true";
+      home.dataset.held = "true";
+      tap("peel");
+      if (reducedMotion()) return;
+      gsap.killTweensOf(state);
+      gsap
+        .timeline()
+        .to(state, { fold: 1.5, duration: 0.26, ease: "power2.in", onUpdate: paint })
+        .to(state, { fold: 0.6, duration: 0.34, ease: "back.out(1.5)", onUpdate: paint });
+      gsap.to(el, { scale: 1.1, duration: 0.5, ease: EASE.character, overwrite: "auto" });
+    };
+
+    const paste = (goHome = false) => {
+      held = false;
+      stopCarrying();
+      const to = offsetsFor(hand.x - hand.dx, hand.y - hand.dy);
+      const back_ = goHome || Math.hypot(to.x, to.y) < HOME;
+      delete home.dataset.held;
+      const calm = reducedMotion();
+      fold(0, 0.2);
+      gsap.killTweensOf(el);
+      gsap
+        .timeline({
+          onComplete: () => {
+            if (back_) delete home.dataset.off;
+          },
+        })
+        .to(el, { x: back_ ? 0 : to.x, y: back_ ? 0 : to.y, rotation: tilt, duration: calm ? 0 : goHome ? T.settle : 0.14, ease: EASE.settle })
+        .to(el, { scale: 0.94, duration: calm ? 0 : T.tap, ease: EASE.leave, onComplete: () => tap("stick") })
+        .to(el, { scale: 1, duration: calm ? 0 : T.settle, ease: EASE.character });
+    };
+
+    /* Carrying: between the tap that peels and the tap that pastes. */
+    const carryMove = (event: PointerEvent) => {
+      if (event.pointerType !== "touch" && !press) follow(event.clientX, event.clientY);
+    };
+    const carryTap = (event: MouseEvent) => {
+      // This tap is for the sticker. Whatever is underneath must not get it.
+      event.preventDefault();
+      event.stopPropagation();
+      hand = { x: event.clientX, y: event.clientY, dx: 0, dy: 0 };
+      paste();
+    };
+    const carryScroll = () => follow(hand.x, hand.y);
+    const carryKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") paste(true);
+    };
+    const carry = () => {
+      window.addEventListener("pointermove", carryMove, { passive: true });
+      window.addEventListener("click", carryTap, true);
+      window.addEventListener("scroll", carryScroll, { passive: true });
+      window.addEventListener("keydown", carryKey);
+    };
+    const stopCarrying = () => {
+      window.removeEventListener("pointermove", carryMove);
+      window.removeEventListener("click", carryTap, true);
+      window.removeEventListener("scroll", carryScroll);
+      window.removeEventListener("keydown", carryKey);
+    };
 
     // The art stops short of its box, so the fold starts well inside it.
-    const enter = () => fold(0.57);
+    const enter = () => {
+      if (!held) fold(CORNER);
+    };
     const leave = () => {
-      if (!start) fold(0);
+      if (!held) fold(0);
     };
     const down = (event: PointerEvent) => {
+      if (event.button !== 0) return;
       event.preventDefault();
-      start = { x: event.clientX, y: event.clientY };
+      const box = home.getBoundingClientRect();
+      const half = el.offsetWidth / 2;
+      const middle = {
+        x: box.left + half + Number(gsap.getProperty(el, "x")),
+        y: box.top + half + Number(gsap.getProperty(el, "y")),
+      };
+      dragged = false;
+      press = { x: event.clientX, y: event.clientY, dx: event.clientX - middle.x, dy: event.clientY - middle.y, moved: false };
       el.setPointerCapture(event.pointerId);
-      gsap.killTweensOf(el);
     };
     const move = (event: PointerEvent) => {
-      if (!start) return;
-      const x = event.clientX - start.x;
-      gsap.set(el, { x, y: event.clientY - start.y, rotation: tilt + gsap.utils.clamp(-14, 14, x * 0.06) });
+      if (!press) return;
+      if (!press.moved) {
+        if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < SLOP) return;
+        press.moved = true;
+        hand = { x: event.clientX, y: event.clientY, dx: press.dx, dy: press.dy };
+        if (!held) lift();
+      }
+      follow(event.clientX, event.clientY);
     };
     const up = () => {
-      if (!start) return;
-      start = null;
-      fold(0);
-      gsap.to(el, { x: 0, y: 0, rotation: tilt, duration: reducedMotion() ? 0 : T.settle, ease: "back.out(1.7)" });
+      if (!press) return;
+      dragged = press.moved;
+      press = null;
+      if (dragged) paste();
+    };
+    const click = (event: MouseEvent) => {
+      if (dragged || held) return;
+      hand = { x: event.clientX, y: event.clientY, dx: 0, dy: 0 };
+      lift();
+      // A mouse takes the sticker along. After a finger's tap it waits, loose, for the next one.
+      follow(event.clientX, event.clientY);
+      carry();
+    };
+    const resize = () => {
+      if (held || !home.dataset.off) return;
+      const box = home.getBoundingClientRect();
+      const half = el.offsetWidth / 2;
+      const x = Number(gsap.getProperty(el, "x"));
+      const y = Number(gsap.getProperty(el, "y"));
+      gsap.set(el, offsetsFor(box.left + half + x, box.top + half + y));
     };
     el.addEventListener("pointerenter", enter);
     el.addEventListener("pointerleave", leave);
@@ -81,7 +224,10 @@ export function Sticker({ src, width, tilt = 0, peel = false, className = "", ch
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerup", up);
     el.addEventListener("pointercancel", up);
+    el.addEventListener("click", click);
+    window.addEventListener("resize", resize);
     return () => {
+      stopCarrying();
       gsap.killTweensOf([state, el]);
       el.removeEventListener("pointerenter", enter);
       el.removeEventListener("pointerleave", leave);
@@ -89,29 +235,30 @@ export function Sticker({ src, width, tilt = 0, peel = false, className = "", ch
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
       el.removeEventListener("pointercancel", up);
+      el.removeEventListener("click", click);
+      window.removeEventListener("resize", resize);
     };
   }, [peel, tilt]);
 
   const mask = { maskImage: `url(${src})`, WebkitMaskImage: `url(${src})` };
+  const turn = { transform: `rotate(${tilt}deg)` };
 
   return (
-    <div
-      ref={root}
-      aria-hidden
-      className={`${peel ? "sticker" : "relative"} ${className}`}
-      style={{ width, height: width, transform: `rotate(${tilt}deg)` }}
-    >
-      <div ref={shadow} className="sticker-shadow" style={mask} />
-      <div ref={front} className="relative size-full">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt="" width={520} height={520} draggable={false} className="block size-full" />
-        {children}
-      </div>
-      {peel && (
-        <div className="sticker-lift">
-          <div ref={flap} className="sticker-flap" style={{ ...mask, visibility: "hidden" }} />
+    <div ref={place} aria-hidden className={`${peel ? "sticker" : "relative"} ${className}`} style={{ width, height: width }}>
+      {peel && <div className="sticker-mark" style={{ ...mask, ...turn }} />}
+      <div ref={body} className="sticker-body" style={turn}>
+        <div ref={shadow} className="sticker-shadow" style={mask} />
+        <div ref={front} className="relative size-full">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={src} alt="" width={520} height={520} draggable={false} className="block size-full" />
+          {children}
         </div>
-      )}
+        {peel && (
+          <div className="sticker-lift">
+            <div ref={flap} className="sticker-flap" style={{ ...mask, visibility: "hidden" }} />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

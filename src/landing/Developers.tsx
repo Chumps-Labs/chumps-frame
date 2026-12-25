@@ -53,7 +53,7 @@ export function Developers() {
           width={150}
           tilt={-6}
           peel
-          className="absolute! -top-36 right-4 z-10 hidden md:block xl:top-8 xl:-right-48"
+          className="absolute! -top-36 right-4 hidden md:block xl:top-8 xl:-right-48"
         />
         <Card>
           <div className="flex flex-wrap items-center justify-between gap-2 p-3">

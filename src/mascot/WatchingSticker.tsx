@@ -29,7 +29,7 @@ export function WatchingSticker({ width, tilt = 0, peel = false, sleeps = false,
       y: gsap.quickTo(pupil, "y", { duration: T.move, ease: EASE.settle }),
     }));
     const follow = (event: PointerEvent) => {
-      const box = el.getBoundingClientRect();
+      const box = (el.querySelector(".sticker-body") ?? el).getBoundingClientRect();
       moves.forEach((move, i) => {
         const eye = AWAKE_EYES.centres[i];
         const dx = event.clientX - (box.left + box.width * eye.x);
@@ -53,7 +53,7 @@ export function WatchingSticker({ width, tilt = 0, peel = false, sleeps = false,
     <div
       ref={root}
       className={className}
-      style={{ width, height: width }}
+      style={{ width, height: width, pointerEvents: peel ? "none" : undefined }}
       onPointerEnter={() => setAwake(true)}
       onPointerLeave={() => sleeps && setAwake(false)}
     >

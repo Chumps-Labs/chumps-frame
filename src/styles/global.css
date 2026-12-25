@@ -437,14 +437,49 @@ button {
 }
 
 /* Stickers: the die-cut edge is part of the art. The shadow is hard and offset. */
+.sticker-body {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+/* The empty place a sticker leaves behind must not catch the pointer. */
 .sticker {
   position: relative;
-  touch-action: none;
+  z-index: 10;
+  pointer-events: none;
   user-select: none;
+}
+.sticker[data-off] {
+  z-index: 30;
+}
+.sticker[data-held] {
+  z-index: 45;
+}
+.sticker .sticker-body {
+  pointer-events: auto;
+  touch-action: none;
   cursor: grab;
 }
-.sticker:active {
+.sticker[data-held] .sticker-body {
   cursor: grabbing;
+}
+.sticker-mark {
+  position: absolute;
+  inset: 0;
+  background: var(--ink);
+  opacity: 0;
+  mask-size: 100% 100%;
+  -webkit-mask-size: 100% 100%;
+}
+/* The mark shows where the sticker was, then is gone 3 s after the peel. */
+.sticker[data-off] .sticker-mark {
+  animation: sticker-mark 3s linear;
+}
+@keyframes sticker-mark {
+  8%,
+  80% {
+    opacity: 0.09;
+  }
 }
 .sticker img {
   display: block;
@@ -460,6 +495,13 @@ button {
   opacity: 0.2;
   mask-size: 100% 100%;
   -webkit-mask-size: 100% 100%;
+  transition:
+    transform var(--t-move) var(--cut),
+    opacity var(--t-move) linear;
+}
+.sticker[data-held] .sticker-shadow {
+  transform: translate(18px, 24px);
+  opacity: 0.13;
 }
 /* The lifted corner shows the white back, with a hard edge under it. */
 .sticker-lift {
