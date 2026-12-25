@@ -6,17 +6,20 @@ import { persist } from "zustand/middleware";
 import type { Format, StyleId } from "@/presets/styles";
 
 interface Preferences {
-  /** Off until the visitor turns it on. */
+  /** Film sound. Off until the visitor turns it on. */
   sound: boolean;
+  /** Clicks and buzzes when something is tapped. */
+  taps: boolean;
   style: StyleId;
   format: Format;
-  set: (next: Partial<Pick<Preferences, "sound" | "style" | "format">>) => void;
+  set: (next: Partial<Pick<Preferences, "sound" | "taps" | "style" | "format">>) => void;
 }
 
 export const usePreferences = create<Preferences>()(
   persist(
     (set) => ({
       sound: false,
+      taps: true,
       style: "custom",
       format: "16:9",
       set: (next) => set(next),
@@ -24,7 +27,7 @@ export const usePreferences = create<Preferences>()(
     {
       name: "chumps-preferences",
       skipHydration: true,
-      partialize: ({ sound, style, format }) => ({ sound, style, format }),
+      partialize: ({ sound, taps, style, format }) => ({ sound, taps, style, format }),
     },
   ),
 );

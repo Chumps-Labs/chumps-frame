@@ -195,6 +195,7 @@ export function Player({
         <canvas
           ref={canvas}
           role="img"
+          data-tap="press"
           aria-label={`Film for ${board.name}`}
           onClick={() => (playing ? setPlaying(false) : play())}
           className={`absolute cursor-pointer ${wide ? "inset-0 size-full" : "top-0 left-1/2 aspect-[9/16] h-full max-w-full -translate-x-1/2"}`}

@@ -33,6 +33,7 @@ import {
   type Use,
   type Version,
 } from "@/api/types";
+import { tap } from "@/ui/sound";
 import { isImage, isVideo, readFrames, readImage, shrinkPicture } from "@/api/videoFrames";
 
 export type Tab = "Preview" | "Storyboard" | "Brand";
@@ -585,6 +586,7 @@ export const useStudio = create<Studio>()((set, get) => {
           const done = { ...version, rendered: true };
           set((s) => ({ versions: s.versions.map((v) => (v.id === version.id ? done : v)) }));
           const told = say({ type: "film", versionId: version.id, files });
+          tap("done");
           keep({ messages: [lines.message(), ...told], versions: [done] });
           touch({});
           if (isWide()) set({ panel: { open: true, tab: "Preview", versionId: null } });

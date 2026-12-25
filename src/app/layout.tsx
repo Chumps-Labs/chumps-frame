@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { Feedback } from "@/ui/Feedback";
 import "./globals.css";
 
 const TITLE = "Chumps Motion Lab";
@@ -36,6 +37,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           Skip to content
         </a>
         {children}
+        <Feedback />
       </body>
     </html>
   );

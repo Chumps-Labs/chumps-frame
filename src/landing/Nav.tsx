@@ -4,7 +4,6 @@ import { AppIcon } from "@/mascot/AppIcon";
 import { ArrowUpRight, Menu } from "@/ui/icons";
 import { LetterRoll } from "@/ui/LetterRoll";
 import { Popover } from "@/ui/Popover";
-import { useLoadPreferences } from "@/ui/preferences";
 import { StartButton } from "./choice";
 
 export const LINKS = [
@@ -15,7 +14,6 @@ export const LINKS = [
 ];
 
 export function Nav() {
-  useLoadPreferences();
   return (
     <header className="on-ground relative z-20 mx-auto flex w-full max-w-[1440px] items-center gap-2 px-4 pt-4 pb-3 sm:gap-3 sm:px-8 lg:px-12">
       {/* A plain anchor: this is the page it links to. */}

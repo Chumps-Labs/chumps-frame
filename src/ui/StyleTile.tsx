@@ -3,7 +3,7 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { Brackets } from "./Brackets";
 import { EASE, gsap, reducedMotion, T } from "./motion";
-import { playPop } from "./sound";
+import { tap } from "./sound";
 
 interface StyleTileProps {
   name: string;
@@ -37,7 +37,7 @@ export function StyleTile({ name, art, selected, onSelect, size = "l", bar = fal
         .to(ground, { scaleX: 0.55, duration: T.quick, ease: EASE.settle }, "<")
         .to(body, { y: 0, duration: T.quick, ease: EASE.leave })
         .to(ground, { scaleX: 1.12, duration: T.quick, ease: EASE.leave }, "<")
-        .to(body, { scaleX: 1.1, scaleY: 0.86, duration: T.tap, ease: EASE.settle, onStart: playPop })
+        .to(body, { scaleX: 1.1, scaleY: 0.86, duration: T.tap, ease: EASE.settle, onStart: () => tap("snap") })
         .to(body, { scaleX: 1, scaleY: 1, duration: T.move, ease: EASE.character })
         .to(ground, { scaleX: 1, duration: T.move, ease: EASE.settle }, "<");
     } else {

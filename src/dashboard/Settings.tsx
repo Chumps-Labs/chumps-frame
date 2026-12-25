@@ -6,7 +6,7 @@ import { Dialog } from "@/ui/Dialog";
 import { Keycap } from "@/ui/Keycap";
 import { usePreferences } from "@/ui/preferences";
 import { Segmented } from "@/ui/Segmented";
-import { playPop } from "@/ui/sound";
+import { tap } from "@/ui/sound";
 import { FORMATS } from "./Composer";
 import { useStudio } from "./store";
 import { StyleGrid } from "./StylePicker";
@@ -29,7 +29,7 @@ const KEYS: { keys: [string, string][]; does: string }[] = [
 ];
 
 export function Settings({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { sound, style, format, set } = usePreferences();
+  const { sound, taps, style, format, set } = usePreferences();
   const engine = useStudio((s) => s.engine);
   const film = useStudio((s) => s.film);
   const { setDraft, start } = useStudio.getState();
@@ -59,7 +59,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
       </Group>
       <Group title="Sound">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="max-w-[36ch] text-base text-ink-2">Film sound in previews, and a soft pop when you pick a style. Files always have sound.</p>
+          <p className="max-w-[36ch] text-base text-ink-2">Film sound in previews. Files always have sound.</p>
           <Segmented
             label="Sound"
             options={[
@@ -67,9 +67,21 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
               { value: "on", label: "On" },
             ]}
             value={sound ? "on" : "off"}
+            onChange={(next) => set({ sound: next === "on" })}
+          />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="max-w-[36ch] text-base text-ink-2">Clicks when you tap, and a small buzz on phones that can.</p>
+          <Segmented
+            label="Tap feedback"
+            options={[
+              { value: "off", label: "Off" },
+              { value: "on", label: "On" },
+            ]}
+            value={taps ? "on" : "off"}
             onChange={(next) => {
-              set({ sound: next === "on" });
-              playPop();
+              set({ taps: next === "on" });
+              tap("snap");
             }}
           />
         </div>
