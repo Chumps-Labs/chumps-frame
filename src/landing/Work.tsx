@@ -13,10 +13,10 @@ import { useNear } from "./useNear";
 function Thumb({ film, chosen, onChoose }: { film: WorkFilm; chosen: boolean; onChoose: () => void }) {
   const assets = useFilmAssets(film.board, TALLYPORT_SCREENS);
   return (
-    <button type="button" aria-pressed={chosen} onClick={onChoose} className="press brackets-host block text-left">
+    <button type="button" aria-pressed={chosen} onClick={onChoose} data-tap="snap" className="press brackets-host block w-full text-left">
       <Brackets on={chosen} />
       <Still board={film.board} index={0} assets={assets} className="rounded-lg" />
-      <span className="mt-2 block font-medium">{film.use}</span>
+      <span className="mt-1.5 block leading-tight font-medium">{film.use}</span>
     </button>
   );
 }
@@ -31,15 +31,16 @@ export function Work({ file }: { file?: string }) {
   return (
     <section ref={root} id="work" className="mx-auto w-full max-w-[1440px] scroll-mt-0 px-4 pt-24 sm:px-8 lg:-scroll-mt-20 lg:px-12 lg:pt-36">
       <h2 className="section-title">Films for every launch</h2>
-      <div className="relative mt-8 lg:mt-10" style={{ maxWidth: "min(1120px, max(640px, calc((100svh - 250px) * 16 / 9)))" }}>
+      {/* The film and the list share the full width. The list is sized so both end on the same line. */}
+      <div className="relative mt-8 grid gap-6 lg:mt-12 lg:grid-cols-[minmax(0,1fr)_calc(20%-46px)] lg:gap-8">
         <Sticker
           src={STICKER.print}
-          width={196}
+          width={164}
           tilt={7}
           peel
-          className="absolute! -top-28 right-0 z-10 hidden md:block xl:top-6 xl:-right-44"
+          className="absolute! -top-36 right-0 hidden md:block"
         />
-        <div className="overflow-hidden rounded-xl border border-line bg-surface">
+        <div className="self-start overflow-hidden rounded-xl border border-line bg-surface">
           {near && file && film.use === "Launch" ? (
             <video src={file} controls playsInline preload="metadata" className="block aspect-video w-full bg-ink" />
           ) : near ? (
@@ -48,26 +49,23 @@ export function Work({ file }: { file?: string }) {
             <div className="aspect-video bg-line/40" />
           )}
         </div>
+        <ul className="grid grid-cols-2 gap-x-5 gap-y-6 md:grid-cols-4 lg:flex lg:flex-col lg:justify-between lg:gap-3">
+          {WORK.map((entry, i) => (
+            <li key={entry.use}>
+              {near && (
+                <Thumb
+                  film={entry}
+                  chosen={i === at}
+                  onChoose={() => {
+                    if (i === at) player.current?.play();
+                    else setAt(i);
+                  }}
+                />
+              )}
+            </li>
+          ))}
+        </ul>
       </div>
-      <ul
-        className="mt-6 grid grid-cols-2 gap-x-5 gap-y-6 md:grid-cols-4"
-        style={{ maxWidth: "min(1120px, max(640px, calc((100svh - 250px) * 16 / 9)))" }}
-      >
-        {WORK.map((entry, i) => (
-          <li key={entry.use}>
-            {near && (
-              <Thumb
-                film={entry}
-                chosen={i === at}
-                onChoose={() => {
-                  if (i === at) player.current?.play();
-                  else setAt(i);
-                }}
-              />
-            )}
-          </li>
-        ))}
-      </ul>
       <p className="mt-8 max-w-[64ch] text-base text-ink-2">
         These play live in your browser, drawn by the same code that makes the file you download. Tallyport is a made-up product we use for examples.
       </p>
