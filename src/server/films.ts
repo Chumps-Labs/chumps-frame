@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { Film, FilmChange, FilmRecord } from "@/api/types";
-import { db } from "@/db";
+import { getDb } from "@/db";
 import { attachments, films, messages, versions } from "@/db/schema";
 import type { Format, StyleId } from "@/presets/styles";
 
@@ -19,17 +19,18 @@ const toFilm = (row: typeof films.$inferSelect): Film => ({
 });
 
 export async function listFilms(visitor: string): Promise<Film[]> {
-  const rows = await db.select().from(films).where(eq(films.visitor, visitor)).orderBy(desc(films.updatedAt)).limit(200);
+  const rows = await getDb().select().from(films).where(eq(films.visitor, visitor)).orderBy(desc(films.updatedAt)).limit(200);
   return rows.map(toFilm);
 }
 
 export async function createFilm(visitor: string, film: { id: string; name: string; style: string; format: string }) {
-  await db.insert(films).values({ ...film, visitor }).onConflictDoNothing();
+  await getDb().insert(films).values({ ...film, visitor }).onConflictDoNothing();
 }
 
 const owned = (visitor: string, id: string) => and(eq(films.id, id), eq(films.visitor, visitor));
 
 export async function readFilm(visitor: string, id: string): Promise<FilmRecord | null> {
+  const db = getDb();
   const [row] = await db.select().from(films).where(owned(visitor, id)).limit(1);
   if (!row) return null;
   const [said, cuts, added] = await Promise.all([
@@ -62,7 +63,7 @@ export async function readFilm(visitor: string, id: string): Promise<FilmRecord 
 
 /** Save whatever changed, in one transaction. Returns false when the film is not this visitor's. */
 export async function changeFilm(visitor: string, id: string, change: FilmChange): Promise<boolean> {
-  return db.transaction(async (tx) => {
+  return getDb().transaction(async (tx) => {
     const { name, style, format } = change;
     const updated = await tx
       .update(films)
