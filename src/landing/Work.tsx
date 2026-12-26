@@ -50,7 +50,7 @@ export function Work() {
     <section ref={root} id="work" className="mx-auto w-full max-w-[1440px] scroll-mt-0 px-4 pt-24 sm:px-8 lg:-scroll-mt-20 lg:px-12 lg:pt-36">
       <h2 className="section-title">Films for every launch</h2>
       <div className="relative mt-8 grid gap-6 lg:mt-12 lg:grid-cols-[minmax(0,1fr)_200px] lg:gap-8 xl:grid-cols-[minmax(0,1fr)_304px]">
-        <Sticker src={STICKER.print} width={164} tilt={7} peel className="absolute! -top-36 right-0 hidden md:block" />
+        <Sticker src={STICKER.print} width={164} tilt={7} peel keep="print" className="absolute! -top-36 right-0 hidden md:block" />
         <div className="self-start overflow-hidden rounded-xl border border-line bg-surface">
           {near ? (
             <VideoPlayer

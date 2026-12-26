@@ -17,7 +17,7 @@ export function Closing() {
             <StartButton />
           </div>
         </div>
-        <WatchingSticker width={176} peel sleeps className="-mb-4 lg:mr-16" />
+        <WatchingSticker width={176} peel keep="fur" sleeps className="-mb-4 lg:mr-16" />
       </section>
   );
 }

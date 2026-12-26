@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { EASE, gsap, reducedMotion, T } from "./motion";
 import { tap } from "./sound";
+import { findSpot, keepSpot, placeOf, spotAt, type Spot } from "./stickerSpots";
 
 interface StickerProps {
   src: string;
@@ -10,6 +11,8 @@ interface StickerProps {
   tilt?: number;
   /** Let it be peeled off, carried and pasted somewhere else. Landing page only. */
   peel?: boolean;
+  /** A name to remember its pasted place by, across visits. */
+  keep?: string;
   className?: string;
   children?: ReactNode;
 }
@@ -24,14 +27,15 @@ const CORNER = 0.57;
  * Die-cut art. A corner lifts on hover. A tap peels the whole sticker off and it follows the
  * pointer until the next tap pastes it. Dragging does the same in one movement. Esc puts it back.
  */
-export function Sticker({ src, width, tilt = 0, peel = false, className = "", children }: StickerProps) {
+export function Sticker({ src, width, tilt = 0, peel = false, keep, className = "", children }: StickerProps) {
   const place = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const front = useRef<HTMLDivElement>(null);
   const shadow = useRef<HTMLDivElement>(null);
   const flap = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  // Before paint, so a pasted sticker is never seen at its old place first.
+  useLayoutEffect(() => {
     const home = place.current;
     const el = body.current;
     const face = front.current;
@@ -41,6 +45,7 @@ export function Sticker({ src, width, tilt = 0, peel = false, className = "", ch
 
     const state = { fold: 0 };
     let held = false;
+    let spot: Spot | null = keep ? findSpot(keep) : null;
     let press: { x: number; y: number; dx: number; dy: number; moved: boolean } | null = null;
     let dragged = false;
     /** The last pointer place while carrying, and how far it is from the sticker's middle. */
@@ -108,6 +113,7 @@ export function Sticker({ src, width, tilt = 0, peel = false, className = "", ch
       held = true;
       home.dataset.off = "true";
       home.dataset.held = "true";
+      home.dataset.peeled = "true";
       tap("peel");
       if (reducedMotion()) return;
       gsap.killTweensOf(state);
@@ -124,13 +130,19 @@ export function Sticker({ src, width, tilt = 0, peel = false, className = "", ch
       const to = offsetsFor(hand.x - hand.dx, hand.y - hand.dy);
       const back_ = goHome || Math.hypot(to.x, to.y) < HOME;
       delete home.dataset.held;
+      const box = home.getBoundingClientRect();
+      const half = el.offsetWidth / 2;
+      spot = back_ ? null : spotAt(box.left + half + to.x, box.top + half + to.y);
+      if (keep) keepSpot(keep, spot);
       const calm = reducedMotion();
       fold(0, 0.2);
       gsap.killTweensOf(el);
       gsap
         .timeline({
           onComplete: () => {
-            if (back_) delete home.dataset.off;
+            if (!back_) return;
+            delete home.dataset.off;
+            delete home.dataset.peeled;
           },
         })
         .to(el, { x: back_ ? 0 : to.x, y: back_ ? 0 : to.y, rotation: tilt, duration: calm ? 0 : goHome ? T.settle : 0.14, ease: EASE.settle })
@@ -210,14 +222,16 @@ export function Sticker({ src, width, tilt = 0, peel = false, className = "", ch
       follow(event.clientX, event.clientY);
       carry();
     };
-    const resize = () => {
-      if (held || !home.dataset.off) return;
-      const box = home.getBoundingClientRect();
-      const half = el.offsetWidth / 2;
-      const x = Number(gsap.getProperty(el, "x"));
-      const y = Number(gsap.getProperty(el, "y"));
-      gsap.set(el, offsetsFor(box.left + half + x, box.top + half + y));
+    /** Back to its spot after the page around it changed size. */
+    const settle = () => {
+      if (!spot || held || press || !home.offsetWidth || gsap.isTweening(el)) return;
+      const at = placeOf(spot);
+      gsap.set(el, { ...offsetsFor(at.x, at.y), rotation: tilt });
+      home.dataset.off = "true";
     };
+    settle();
+    const sizes = new ResizeObserver(settle);
+    sizes.observe(document.body);
     el.addEventListener("pointerenter", enter);
     el.addEventListener("pointerleave", leave);
     el.addEventListener("pointerdown", down);
@@ -225,7 +239,6 @@ export function Sticker({ src, width, tilt = 0, peel = false, className = "", ch
     el.addEventListener("pointerup", up);
     el.addEventListener("pointercancel", up);
     el.addEventListener("click", click);
-    window.addEventListener("resize", resize);
     return () => {
       stopCarrying();
       gsap.killTweensOf([state, el]);
@@ -236,9 +249,9 @@ export function Sticker({ src, width, tilt = 0, peel = false, className = "", ch
       el.removeEventListener("pointerup", up);
       el.removeEventListener("pointercancel", up);
       el.removeEventListener("click", click);
-      window.removeEventListener("resize", resize);
+      sizes.disconnect();
     };
-  }, [peel, tilt]);
+  }, [peel, tilt, keep]);
 
   const mask = { maskImage: `url(${src})`, WebkitMaskImage: `url(${src})` };
   const turn = { transform: `rotate(${tilt}deg)` };

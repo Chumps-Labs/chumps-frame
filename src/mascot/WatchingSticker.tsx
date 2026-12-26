@@ -9,13 +9,14 @@ interface WatchingStickerProps {
   width: number;
   tilt?: number;
   peel?: boolean;
+  keep?: string;
   /** Eyes shut until someone comes near. */
   sleeps?: boolean;
   className?: string;
 }
 
 /** The furry sticker. Its pupils follow the pointer. */
-export function WatchingSticker({ width, tilt = 0, peel = false, sleeps = false, className = "" }: WatchingStickerProps) {
+export function WatchingSticker({ width, tilt = 0, peel = false, keep, sleeps = false, className = "" }: WatchingStickerProps) {
   const root = useRef<HTMLDivElement>(null);
   const [awake, setAwake] = useState(!sleeps);
 
@@ -57,7 +58,7 @@ export function WatchingSticker({ width, tilt = 0, peel = false, sleeps = false,
       onPointerEnter={() => setAwake(true)}
       onPointerLeave={() => sleeps && setAwake(false)}
     >
-      <Sticker src={awake ? STICKER.awake : STICKER.asleep} width={width} tilt={tilt} peel={peel}>
+      <Sticker src={awake ? STICKER.awake : STICKER.asleep} width={width} tilt={tilt} peel={peel} keep={keep}>
         {awake &&
           AWAKE_EYES.centres.map((eye) => (
             <span

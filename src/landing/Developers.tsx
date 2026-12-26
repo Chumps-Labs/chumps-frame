@@ -53,6 +53,7 @@ export function Developers() {
           width={150}
           tilt={-6}
           peel
+          keep="machine"
           className="absolute! -top-36 right-4 hidden md:block xl:top-8 xl:-right-48"
         />
         <Card>

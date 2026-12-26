@@ -636,7 +636,7 @@ button {
   -webkit-mask-size: 100% 100%;
 }
 /* The mark shows where the sticker was, then is gone 3 s after the peel. */
-.sticker[data-off] .sticker-mark {
+.sticker[data-peeled] .sticker-mark {
   animation: sticker-mark 3s linear;
 }
 @keyframes sticker-mark {
