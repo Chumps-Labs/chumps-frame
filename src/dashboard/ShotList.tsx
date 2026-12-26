@@ -18,10 +18,6 @@ interface ShotListProps {
   /** Leave out to show the list without controls. */
   onEdit?: Edit;
   onPick?: (index: number) => void;
-  /** How many shots to show, for the walk-through on the landing page. */
-  shown?: number;
-  /** Tighter rows, for the same place. */
-  dense?: boolean;
 }
 
 const FIELD =
@@ -56,7 +52,7 @@ function LengthControl({ board, shot, number, onEdit }: { board: Storyboard; sho
   );
 }
 
-export function ShotList({ board, assets, onEdit, onPick, shown = board.shots.length, dense = false }: ShotListProps) {
+export function ShotList({ board, assets, onEdit, onPick }: ShotListProps) {
   const change = (index: number, next: Partial<Shot>) =>
     onEdit?.((b) => ({ ...b, shots: b.shots.map((shot, i) => (i === index ? { ...shot, ...next } : shot)) }));
   const move = (from: number, to: number) =>
@@ -70,14 +66,10 @@ export function ShotList({ board, assets, onEdit, onPick, shown = board.shots.le
   return (
     <div className="@container">
       <ol>
-        {board.shots.slice(0, shown).map((shot, i) => (
+        {board.shots.map((shot, i) => (
           <li
             key={shot.id}
-            className={`grid gap-x-3 gap-y-1 border-t border-line px-4 ${
-              dense
-                ? "grid-cols-[72px_minmax(0,1fr)_auto] py-2"
-                : "grid-cols-[88px_minmax(0,1fr)] py-3 @lg:grid-cols-[120px_minmax(0,1fr)_auto]"
-            }`}
+            className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1 border-t border-line px-4 py-3 @lg:grid-cols-[120px_minmax(0,1fr)_auto]"
           >
             <button
               type="button"
@@ -123,7 +115,7 @@ export function ShotList({ board, assets, onEdit, onPick, shown = board.shots.le
               )}
             </div>
 
-            <div className={`flex items-center gap-1 self-start ${dense ? "pt-1" : "col-start-2 pl-1 @lg:col-start-3 @lg:pl-0"}`}>
+            <div className="col-start-2 flex items-center gap-1 self-start pl-1 @lg:col-start-3 @lg:pl-0">
               <LengthControl board={board} shot={shot} number={i + 1} onEdit={onEdit && ((next) => change(i, next))} />
               {onEdit && (
                 <Popover

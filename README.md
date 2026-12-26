@@ -71,9 +71,9 @@ The password in `.env.example` is for the local Docker database only, which acce
 ```text
 drizzle/           Database migrations
 public/
-  examples/        Screens of the made-up example product
   fonts/           Interface fonts, film fonts and their licences
   mascot/          Still renders of the mascot
+  video/           Landing page films in AV1 and H.264, with stills
 src/
   api/             Browser client, shared types and file storage
     mock/          Demo planner: storyboards, looks and typed changes
