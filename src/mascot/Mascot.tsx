@@ -5,10 +5,22 @@ import { HOUSE_STYLES, STYLE_BY_ID, type HouseStyleId } from "@/presets/styles";
 import { EASE, gsap, reducedMotion, T } from "@/ui/motion";
 import type { MascotScene } from "./MascotScene";
 import { createRipple } from "./ripple";
+import type { Wave } from "./wave";
 import { tap } from "@/ui/sound";
 import { heroArt } from "./posters";
 
 const BEST_RATIO = 1.75;
+/** The typeface the hero heading wears in each style. */
+const HEADING_FACE: Record<HouseStyleId, string> = {
+  draw: "Film Hand",
+  sew: "Film Slab",
+  print: "Film Condensed",
+  build: "Film Serif",
+  pour: "Film Round",
+  machine: "Geist",
+};
+const headingFont = (id: HouseStyleId) => document.fonts.load(`40px "${HEADING_FACE[id]}"`).catch(() => []);
+
 /** Two taps this close in time and place change the style. */
 const DOUBLE = { ms: 380, px: 28 };
 
@@ -38,8 +50,27 @@ const loaderGone = () =>
     watch.observe(root, { attributes: true, attributeFilter: ["data-loading"] });
   });
 
+interface MascotProps {
+  style: HouseStyleId;
+  /** Asked for another style, by a double tap or the keyboard. */
+  onNext: () => void;
+  /** The change starts now. Without a wave it happens at once. */
+  onWave: (id: HouseStyleId, wave: Wave | null) => void;
+  className?: string;
+}
+
+/** A wave from a point in the mascot's place that crosses the whole section around it. */
+function waveFrom(el: HTMLElement, from: { x: number; y: number } | null, id: HouseStyleId): Wave {
+  const box = el.getBoundingClientRect();
+  const around = (el.closest("section") ?? el).getBoundingClientRect();
+  const x = box.left + (from?.x ?? box.width / 2);
+  const y = box.top + (from?.y ?? box.height / 2);
+  const corners = [0, window.innerWidth].flatMap((cx) => [around.top, around.bottom].map((cy) => Math.hypot(cx - x, cy - y)));
+  return { id, x, y, far: Math.max(...corners), from: performance.now() };
+}
+
 /** The hero creature. A still render shows first; the live scene takes its place once it can run well. */
-export function Mascot({ style, onNext, className = "" }: { style: HouseStyleId; onNext: () => void; className?: string }) {
+export function Mascot({ style, onNext, onWave, className = "" }: MascotProps) {
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const wave = useRef<HTMLCanvasElement>(null);
@@ -50,6 +81,10 @@ export function Mascot({ style, onNext, className = "" }: { style: HouseStyleId;
   const morph = useRef<((id: HouseStyleId) => void) | null>(null);
   /** Where the ripple starts, in px from the top left of the mascot's place. */
   const origin = useRef<{ x: number; y: number } | null>(null);
+  const announce = useRef(onWave);
+  useEffect(() => {
+    announce.current = onWave;
+  });
   const lastTap = useRef({ at: 0, x: 0, y: 0 });
   const [live, setLive] = useState(false);
 
@@ -95,13 +130,13 @@ export function Mascot({ style, onNext, className = "" }: { style: HouseStyleId;
       const ripple = createRipple(view, over);
       undo.push(() => ripple.stop());
       morph.current = (id) => {
-        const from = origin.current ?? { x: el.clientWidth / 2, y: el.clientHeight / 2 };
-        const bleed = bleedFor(el);
         // The first visit to a suit compiles it. Wait for that, so the ripple never stutters.
-        void lab.warm(id).then(() => {
+        void Promise.all([lab.warm(id), headingFont(id)]).then(() => {
           if (gone || wanted.current !== id || !scene.current) return;
           lab.frame(0);
-          ripple.start(from.x + bleed, from.y + bleed, el.clientWidth + bleed * 2, id);
+          const wave = waveFrom(el, origin.current, id);
+          ripple.start(wave);
+          announce.current(id, wave);
           lab.setStyle(id, true);
           tap("ripple");
         });
@@ -234,6 +269,12 @@ export function Mascot({ style, onNext, className = "" }: { style: HouseStyleId;
     if (wanted.current === style) return;
     wanted.current = style;
     const calm = reducedMotion();
+    // The live scene announces the wave itself, once the new suit is ready.
+    if (!morph.current) {
+      void headingFont(style).then(() => {
+        if (wanted.current === style) announce.current(style, calm || !host.current ? null : waveFrom(host.current, origin.current, style));
+      });
+    }
     if (morph.current) {
       morph.current(style);
     } else if (scene.current) {

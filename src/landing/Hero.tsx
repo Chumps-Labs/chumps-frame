@@ -1,14 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { BRAND_FILM } from "@/api/mock/films";
 import { Player } from "@/film/Player";
 import { Mascot } from "@/mascot/Mascot";
-import { HOUSE_STYLES } from "@/presets/styles";
+import type { Wave } from "@/mascot/wave";
+import { HOUSE_STYLES, type HouseStyleId } from "@/presets/styles";
 import { Button } from "@/ui/Button";
 import { Dialog } from "@/ui/Dialog";
 import { Play } from "@/ui/icons";
 import { StartButton, useChoice } from "./choice";
+import { HeroHeading } from "./HeroHeading";
+import { HeroWave } from "./HeroWave";
 
 const NO_PICTURES = {};
 
@@ -28,19 +31,18 @@ function DoubleTapNote() {
 export function Hero({ file }: { file?: string }) {
   const { style, pick } = useChoice();
   const [film, setFilm] = useState(false);
+  const hero = useRef<HTMLElement>(null);
+  /** What the heading wears. It changes when the wave starts, not when the tap lands. */
+  const [look, setLook] = useState<{ now: HouseStyleId; before: HouseStyleId | null; wave: Wave | null }>({ now: style, before: null, wave: null });
+  const change = useCallback((id: HouseStyleId, wave: Wave | null) => setLook((was) => ({ now: id, before: wave && was.now, wave })), []);
+  const settle = useCallback(() => setLook((was) => ({ now: was.now, before: null, wave: null })), []);
   const next = () => pick(HOUSE_STYLES[(HOUSE_STYLES.findIndex((option) => option.id === style) + 1) % HOUSE_STYLES.length].id);
 
   return (
-    <section id="top" className="mx-auto flex w-full max-w-[1440px] flex-col px-4 sm:px-8 lg:min-h-[min(calc(100svh-70px),940px)] lg:px-12">
+    <section ref={hero} id="top" className="relative mx-auto flex w-full max-w-[1440px] flex-col px-4 sm:px-8 lg:min-h-[min(calc(100svh-70px),940px)] lg:px-12">
       <div className="grid flex-1 items-center gap-y-6 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
         <div className="relative z-10 pt-6 lg:pt-0 lg:pb-4">
-          <h1 className="headline">
-            <span className="block">Launch films</span>
-            <span className="block">in any style</span>
-            <span className="block">
-              you can name<span className="text-blue">.</span>
-            </span>
-          </h1>
+          <HeroHeading style={look.now} before={look.before} />
           <p className="mt-5 max-w-[42ch] text-[17px] text-ink-2 lg:mt-6 lg:text-[18px]">
             Directed motion graphics, kinetic typography, 2D and 3D, and sound designed around your story.
           </p>
@@ -53,10 +55,12 @@ export function Hero({ file }: { file?: string }) {
           </div>
         </div>
         <div className="relative mx-auto mt-10 [container-type:size] aspect-[1.32] w-full max-w-[520px] lg:mt-0 lg:aspect-auto lg:h-full lg:min-h-[400px] lg:max-w-none">
-          <Mascot style={style} onNext={next} className="size-full" />
+          <Mascot style={style} onNext={next} onWave={change} className="size-full" />
           <DoubleTapNote />
         </div>
       </div>
+
+      {look.wave && <HeroWave wave={look.wave} hero={hero} onDone={settle} />}
 
       <Dialog open={film} onClose={() => setFilm(false)} title="Chumps Motion Lab" className="max-w-[1040px]">
         {file ? (

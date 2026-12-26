@@ -36,7 +36,7 @@ export function Loader() {
     const arrive = gsap.fromTo(mark, { opacity: 1, scale: 0, rotation: -14 }, { scale: 1, rotation: 0, duration: 0.34, ease: "back.out(2)" });
 
     const assets = [
-      document.fonts.load('700 72px "Geist"'),
+      document.fonts.load('72px "Film Slab"'),
       imageReady(document.querySelector('[data-loads="poster"]')),
       document.fonts.load('500 24px "Caveat"'),
       document.fonts.load('500 16px "Geist"'),

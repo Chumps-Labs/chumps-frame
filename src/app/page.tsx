@@ -15,6 +15,7 @@ export default function LandingPage() {
   const file = existsSync(path.join(process.cwd(), "public", BRAND_FILM_FILE)) ? BRAND_FILM_FILE : undefined;
   return (
     <div className="overflow-x-clip">
+      <link rel="preload" href="/fonts/film/slab.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       <Loader />
       <Nav />
       <main id="main">

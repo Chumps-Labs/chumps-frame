@@ -30,6 +30,32 @@
   font-weight: 500;
   font-display: swap;
 }
+/* Film typefaces. The browser only fetches the one the hero heading is wearing. */
+@font-face {
+  font-family: "Film Hand";
+  src: url("/fonts/film/hand.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Film Slab";
+  src: url("/fonts/film/slab.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Film Condensed";
+  src: url("/fonts/film/condensed.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Film Serif";
+  src: url("/fonts/film/serif.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Film Round";
+  src: url("/fonts/film/round.woff2") format("woff2");
+  font-display: swap;
+}
 @font-face {
   font-family: "Geist Fallback";
   src: local("Arial");
@@ -94,6 +120,111 @@ button {
   font-size: clamp(46px, 6.35vw, 104px);
   line-height: 0.98;
   letter-spacing: -0.05em;
+}
+
+/* The hero heading in each house style. --size evens out how wide the typefaces run. */
+.hero-line {
+  display: block;
+  height: 0.98em;
+  white-space: nowrap;
+}
+.hero-words,
+.hero-stitch {
+  font-size: calc(1em * var(--size, 1));
+}
+.hero-stitch {
+  display: inline-block;
+  margin-right: -1px;
+  vertical-align: baseline;
+  position: relative;
+  z-index: 1;
+  overflow: visible;
+}
+[data-look] {
+  font-weight: 400;
+}
+[data-look="draw"] {
+  --size: 1.2;
+  font-family: "Film Hand", cursive;
+  letter-spacing: -0.005em;
+  color: #fff;
+}
+[data-look="draw"] .hero-words {
+  -webkit-text-stroke: 0.085em var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0.05em 0.05em 0 #b9c4d4;
+}
+[data-look="sew"] {
+  --size: 0.81;
+  font-family: "Film Slab", "Geist Fallback", serif;
+  letter-spacing: 0.03em;
+  color: var(--blue);
+}
+[data-look="sew"] .hero-words {
+  -webkit-text-stroke: 0.085em var(--blue);
+  paint-order: stroke fill;
+  text-shadow: 0.02em 0.045em 0 #1a2f9c;
+}
+/* The fuzz has a fixed size in px. Small letters would drown in it. */
+@media (min-width: 1024px) {
+  [data-look="sew"] .hero-words {
+    filter: url("#felt");
+  }
+}
+.hero-stitch text {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 0.017em;
+  stroke-dasharray: 0.055em 0.045em;
+  stroke-linecap: round;
+}
+[data-look="print"] {
+  --size: 1.08;
+  font-family: "Film Condensed", sans-serif;
+  letter-spacing: 0;
+  text-transform: uppercase;
+  color: #ff5f24;
+}
+[data-look="print"] .hero-words {
+  text-shadow: 0.045em 0.035em 0 #2b46dd;
+}
+[data-look="build"] {
+  --size: 0.94;
+  font-family: "Film Serif", serif;
+  letter-spacing: -0.02em;
+  color: #f6b132;
+}
+[data-look="build"] .hero-words {
+  text-shadow:
+    0.018em 0.014em 0 #b87708,
+    0.036em 0.028em 0 #e39a17,
+    0.054em 0.042em 0 #a86a04,
+    0.072em 0.056em 0 #d18b0f,
+    0.09em 0.07em 0 #8a5602;
+}
+[data-look="pour"] {
+  --size: 0.9;
+  font-family: "Film Round", sans-serif;
+  letter-spacing: 0;
+}
+[data-look="pour"] .hero-words {
+  background: linear-gradient(#c9ffe9 18%, #6be8bb 40%, #2cbb8b 62%, #159a70 84%);
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0.022em 0 #0c6e50) drop-shadow(0 0.05em 0.05em rgb(12 90 70 / 0.35));
+}
+[data-look="machine"] {
+  --size: 0.8;
+  font-family: var(--type-sans);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  text-transform: uppercase;
+}
+[data-look="machine"] .hero-words {
+  background: linear-gradient(#c3cbd6 16%, #717c8d 42%, #2f3847 52%, #8b96a6 60%, #3b4554 86%);
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0.012em 0 #fff) drop-shadow(0 0.02em 0 #2b3442);
 }
 
 .section-title {
