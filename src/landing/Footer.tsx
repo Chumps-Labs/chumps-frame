@@ -5,6 +5,7 @@ import { WatchingSticker } from "@/mascot/WatchingSticker";
 import { LetterRoll } from "@/ui/LetterRoll";
 import { StartButton } from "./choice";
 import { LINKS } from "./Nav";
+import { NightScene } from "./NightScene";
 import { PixelWordmark } from "./PixelWordmark";
 
 /** The last call to action. Its sticker rests on the edge of the footer below. */
@@ -22,29 +23,31 @@ export function Closing() {
   );
 }
 
+/** Day turns to a winter night, square by square. The words are in the sky, the camp is below them. */
 export function Footer() {
   return (
-      <footer className="bg-ink text-white">
-        <div className="mx-auto w-full max-w-[1440px] px-4 pt-14 pb-10 sm:px-8 lg:px-12 lg:pt-20">
-          <PixelWordmark />
-          <div className="mt-10 flex flex-wrap items-start justify-between gap-x-12 gap-y-6">
-            <ul className="flex flex-wrap gap-x-8 gap-y-3">
-              {LINKS.map((link) => (
-                <li key={link.href}>
-                  <a href={link.href} className="rounded font-medium">
-                    <LetterRoll>{link.label}</LetterRoll>
-                  </a>
-                </li>
-              ))}
-              <li>
-                <Link href="/films" prefetch={false} className="rounded font-medium">
-                  <LetterRoll>Your films</LetterRoll>
-                </Link>
+    <footer className="relative isolate overflow-hidden text-white">
+      <NightScene />
+      <div className="mx-auto w-full max-w-[1440px] px-4 pt-[300px] pb-[400px] sm:px-8 lg:px-12 lg:pt-[330px] lg:pb-[440px]">
+        <PixelWordmark />
+        <div className="mt-8 flex flex-wrap items-start justify-between gap-x-12 gap-y-6">
+          <ul className="flex flex-wrap gap-x-8 gap-y-3">
+            {LINKS.map((link) => (
+              <li key={link.href}>
+                <a href={link.href} className="rounded font-medium">
+                  <LetterRoll>{link.label}</LetterRoll>
+                </a>
               </li>
-            </ul>
-            <p>Coming soon to Chumps Lab.</p>
-          </div>
+            ))}
+            <li>
+              <Link href="/films" prefetch={false} className="rounded font-medium">
+                <LetterRoll>Your films</LetterRoll>
+              </Link>
+            </li>
+          </ul>
+          <p>Coming soon to Chumps Lab.</p>
         </div>
-      </footer>
+      </div>
+    </footer>
   );
 }
