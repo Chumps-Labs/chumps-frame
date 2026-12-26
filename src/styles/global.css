@@ -67,6 +67,9 @@
 
 html {
   background: var(--ground);
+  /* The site is light, also in a browser set to dark. */
+  color-scheme: light;
+  scrollbar-color: #9db4e6 var(--ground);
   scroll-behavior: smooth;
   scroll-padding-top: 24px;
   -webkit-text-size-adjust: 100%;
