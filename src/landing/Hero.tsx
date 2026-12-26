@@ -1,19 +1,17 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { BRAND_FILM } from "@/api/mock/films";
-import { Player } from "@/film/Player";
 import { Mascot } from "@/mascot/Mascot";
 import type { Wave } from "@/mascot/wave";
 import { HOUSE_STYLES, type HouseStyleId } from "@/presets/styles";
 import { Button } from "@/ui/Button";
 import { Dialog } from "@/ui/Dialog";
 import { Play } from "@/ui/icons";
+import { VideoPlayer } from "@/ui/VideoPlayer";
 import { StartButton, useChoice } from "./choice";
+import { INTRO } from "./clips";
 import { HeroHeading } from "./HeroHeading";
 import { HeroWave } from "./HeroWave";
-
-const NO_PICTURES = {};
 
 /** A handwritten nudge above the mascot, with an arrow to it. */
 function DoubleTapNote() {
@@ -28,7 +26,7 @@ function DoubleTapNote() {
   );
 }
 
-export function Hero({ file }: { file?: string }) {
+export function Hero() {
   const { style, pick } = useChoice();
   const [film, setFilm] = useState(false);
   const hero = useRef<HTMLElement>(null);
@@ -63,11 +61,7 @@ export function Hero({ file }: { file?: string }) {
       {look.wave && <HeroWave wave={look.wave} hero={hero} onDone={settle} />}
 
       <Dialog open={film} onClose={() => setFilm(false)} title="Chumps Motion Lab" className="max-w-[1040px]">
-        {file ? (
-          <video src={file} controls autoPlay playsInline className="block aspect-video w-full bg-ink" />
-        ) : (
-          <Player board={BRAND_FILM} pictures={NO_PICTURES} frame="16:9" autoPlay />
-        )}
+        <VideoPlayer clip={INTRO} autoPlay />
       </Dialog>
     </section>
   );
