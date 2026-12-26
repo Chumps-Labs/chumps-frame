@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { Mascot } from "@/mascot/Mascot";
+import { WatchingSticker } from "@/mascot/WatchingSticker";
 import type { Wave } from "@/mascot/wave";
 import { HOUSE_STYLES, type HouseStyleId } from "@/presets/styles";
 import { Button } from "@/ui/Button";
@@ -56,6 +57,10 @@ export function Hero() {
           <Mascot style={style} onNext={next} onWave={change} className="size-full" />
           <DoubleTapNote />
         </div>
+      </div>
+
+      <div className="absolute bottom-4 left-[36%] hidden lg:block">
+        <WatchingSticker look="draw" width={128} tilt={-9} peel keep="draw" />
       </div>
 
       {look.wave && <HeroWave wave={look.wave} hero={hero} onDone={settle} />}

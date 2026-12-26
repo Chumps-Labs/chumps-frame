@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { AppIcon } from "@/mascot/AppIcon";
-import { STICKER, tileArt } from "@/mascot/posters";
+import { tileArt } from "@/mascot/posters";
 import { WatchingSticker } from "@/mascot/WatchingSticker";
 import { HOUSE_STYLES, type HouseStyleId } from "@/presets/styles";
 import { Brackets } from "@/ui/Brackets";
@@ -13,7 +13,6 @@ import { ArrowUpRight, Download, LinkIcon, Play, Settings2 } from "@/ui/icons";
 import { Keycap } from "@/ui/Keycap";
 import { LetterRoll } from "@/ui/LetterRoll";
 import { Segmented } from "@/ui/Segmented";
-import { Sticker } from "@/ui/Sticker";
 import { moveRadio, StyleTile } from "@/ui/StyleTile";
 import { TracingLine } from "@/ui/TracingLine";
 
@@ -141,7 +140,7 @@ export function Kit() {
         </div>
       </Row>
       <Row title="Stickers">
-        <Sticker src={STICKER.print} width={176} tilt={5} peel />
+        <WatchingSticker look="print" width={176} tilt={5} peel />
         <WatchingSticker width={176} peel />
         <WatchingSticker width={176} peel sleeps />
       </Row>

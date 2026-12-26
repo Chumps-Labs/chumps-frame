@@ -4,7 +4,7 @@ import Link from "next/link";
 import { WatchingSticker } from "@/mascot/WatchingSticker";
 import { LetterRoll } from "@/ui/LetterRoll";
 import { StartButton } from "./choice";
-import { LINKS } from "./Nav";
+import { LINKS } from "./links";
 import { NightScene } from "./NightScene";
 import { PixelWordmark } from "./PixelWordmark";
 

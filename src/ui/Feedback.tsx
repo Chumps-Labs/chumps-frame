@@ -10,6 +10,8 @@ const NOTCHES = 48;
 function kindOf(target: EventTarget | null): Tap | null {
   const el = target instanceof Element ? target.closest<HTMLElement>(TARGETS) : null;
   if (!el || el.matches(":disabled")) return null;
+  // It makes its own sound.
+  if (el.dataset.tap === "none") return null;
   if (el.dataset.tap) return el.dataset.tap as Tap;
   return el.matches("[role='radio'], [role='tab'], [aria-pressed]") ? "tick" : "press";
 }

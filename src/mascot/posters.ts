@@ -4,19 +4,13 @@ import type { HouseStyleId } from "@/presets/styles";
 export const tileArt = (id: HouseStyleId) => `/mascot/icon-${id}.webp`;
 export const heroArt = (id: HouseStyleId) => `/mascot/hero-${id}.webp`;
 
-export const STICKER = {
-  awake: "/mascot/sticker-awake.webp",
-  asleep: "/mascot/sticker-asleep.webp",
-  print: "/mascot/sticker-print.webp",
-  machine: "/mascot/sticker-machine.webp",
-  draw: "/mascot/sticker-draw.webp",
-} as const;
-
-/** Where the eyes sit in the awake sticker, as fractions of its size. */
-export const AWAKE_EYES = {
+/** Die-cut faces with empty eyes, all in one pose, so the pupils fit every style. */
+export const faceArt = (id: HouseStyleId, shut = false) => `/mascot/face-${id}${shut ? "-shut" : ""}.webp`;
+export const FACE_EYES = {
   centres: [
-    { x: 0.2796, y: 0.4425 },
-    { x: 0.5861, y: 0.4426 },
+    { x: 0.2842, y: 0.4601 },
+    { x: 0.5897, y: 0.4602 },
   ],
   radius: 0.1,
 };
+export const pupilOf = (id: HouseStyleId) => ({ print: "#17256f", pour: "#0c3b2f" })[id as string] ?? "#0a0f18";

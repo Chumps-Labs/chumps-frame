@@ -1,11 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { STICKER } from "@/mascot/posters";
+import { WatchingSticker } from "@/mascot/WatchingSticker";
 import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
 import { Check, Copy } from "@/ui/icons";
-import { Sticker } from "@/ui/Sticker";
 import { Tabs } from "@/ui/Tabs";
 
 const DOORS = {
@@ -45,17 +44,16 @@ export function Developers() {
   };
 
   return (
-    <section id="developers" className="mx-auto w-full max-w-[1440px] px-4 pt-24 sm:px-8 lg:-scroll-mt-20 lg:px-12 lg:pt-36">
+    <section id="developers" className="relative mx-auto w-full max-w-[1440px] px-4 pt-24 sm:px-8 lg:-scroll-mt-20 lg:px-12 lg:pt-36">
+      {/* In the gap above the heading: on the right on phones, left of the middle on large screens. */}
+      <div className="absolute right-4 md:right-[58%]" style={{ top: -8 }}>
+        <WatchingSticker look="pour" width={124} tilt={10} peel keep="pour" />
+      </div>
       <h2 className="section-title">Built for agents too</h2>
       <div className="relative mt-8 max-w-[960px] lg:mt-12">
-        <Sticker
-          src={STICKER.machine}
-          width={150}
-          tilt={-6}
-          peel
-          keep="machine"
-          className="absolute! -top-36 right-4 hidden md:block xl:top-8 xl:-right-48"
-        />
+        <div className="absolute -top-36 right-4 hidden md:block xl:top-8 xl:-right-48">
+          <WatchingSticker look="machine" width={150} tilt={-6} peel keep="machine" />
+        </div>
         <Card>
           <div className="flex flex-wrap items-center justify-between gap-2 p-3">
             <Tabs id="door" label="Ways in" tabs={TABS} value={door} onChange={setDoor} />

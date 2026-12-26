@@ -5,6 +5,7 @@ import type { Step } from "@/api/types";
 import { Composer } from "@/dashboard/Composer";
 import { LabMessage, ProgressLines, YourMessage } from "@/dashboard/messages";
 import type { DraftAttachment } from "@/dashboard/store";
+import { WatchingSticker } from "@/mascot/WatchingSticker";
 import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
 import { useReducedMotion } from "@/ui/motion";
@@ -96,7 +97,10 @@ export function ProcessDemo() {
   };
 
   return (
-    <section ref={root} id="process" className="mx-auto w-full max-w-[1440px] px-4 pt-24 sm:px-8 lg:-scroll-mt-20 lg:px-12 lg:pt-36">
+    <section ref={root} id="process" className="relative mx-auto w-full max-w-[1440px] px-4 pt-24 sm:px-8 lg:-scroll-mt-20 lg:px-12 lg:pt-36">
+      <div className="absolute top-14 hidden lg:block" style={{ left: "56%" }}>
+        <WatchingSticker look="build" width={150} tilt={-7} peel keep="build" />
+      </div>
       <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
         <h2 className="section-title">Watch a film get made</h2>
         <Button
