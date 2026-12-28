@@ -6,8 +6,12 @@ import { tap } from "@/ui/sound";
 
 /** One pixel of snow, in CSS px. */
 const CELL = 4;
-/** How long an untouched screen takes to fill. */
-const FILL_SECONDS = 240;
+/** How long an untouched drift takes to grow, before the snowfall calms down. */
+const FILL_SECONDS = 110;
+/** Height of a full grown drift, as a share of the screen. */
+const DRIFT = 0.17;
+/** What is left of the snowfall once the drift is full grown. */
+const CALM = 0.16;
 const FRAME_MS = 1000 / 30;
 /** Reach of the pointer, in cells. */
 const BRUSH = 10;
@@ -23,6 +27,10 @@ const COLOURS = SHADES.map((hex) => {
   const [r, g, b] = channels(hex);
   return pack(r, g, b);
 });
+const smooth = (from: number, to: number, v: number) => {
+  const t = Math.min(1, Math.max(0, (v - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+};
 const anyColour = () => COLOURS[(Math.random() * COLOURS.length) | 0];
 
 interface Flake {
@@ -41,7 +49,8 @@ interface Crumb {
 }
 
 /**
- * Tiny squares drift down and pile up behind the page. The pointer sweeps them away: what it
+ * Tiny squares drift down and pile up behind the page. The drift grows ever slower: near its full
+ * height it settles under the new snow, so it keeps snowing and never gets deeper. The pointer sweeps them away: what it
  * touches crumbles, and what was resting on that slides down. One canvas pixel is one square, so
  * the browser does the scaling and a frame is a single small image.
  */
@@ -62,6 +71,10 @@ export function PixelSnow() {
     let image: ImageData | null = null;
     let pixels = new Uint32Array(0);
     let settled = 0;
+    /** How deep the snow is in each column, and how deep it may get. */
+    let depth = new Uint16Array(0);
+    let limit = new Float32Array(0);
+    let goal = 1;
     let owed = 0;
     let flakes: Flake[] = [];
     let crumbs: Crumb[] = [];
@@ -92,7 +105,20 @@ export function PixelSnow() {
 
     const land = (x: number, y: number, colour: number) => {
       rest[y * cols + x] = colour;
+      depth[x]++;
       settled++;
+    };
+
+    /** The lowest square of a column gives way, and the ones above sink into its place. */
+    const settle = (x: number) => {
+      for (let y = rows - 1; y >= 0; y--) {
+        if (!rest[y * cols + x]) continue;
+        rest[y * cols + x] = 0;
+        depth[x]--;
+        settled--;
+        loose[x] = 1;
+        return;
+      }
     };
 
     const fall = () => {
@@ -119,7 +145,12 @@ export function PixelSnow() {
               continue;
             }
           }
-          if (y >= 0) land(f.x, y, f.colour);
+          if (y >= 0) {
+            land(f.x, y, f.colour);
+            const full = depth[f.x] / limit[f.x];
+            if (Math.random() < smooth(0.6, 1, full)) settle(f.x);
+            if (full > 1.1) settle(f.x);
+          }
           landed = true;
           break;
         }
@@ -172,6 +203,7 @@ export function PixelSnow() {
           }
           rest[at] = 0;
           loose[x] = 1;
+          depth[x]--;
           gone++;
         }
       }
@@ -204,20 +236,12 @@ export function PixelSnow() {
       fall();
       crumble();
 
-      const room = cols * rows - settled - flakes.length;
-      owed = Math.min(room, owed + (cols * rows * seconds) / FILL_SECONDS);
+      owed += ((goal * seconds) / FILL_SECONDS) * (1 - (1 - CALM) * smooth(0.25, 0.95, settled / goal));
       for (; owed >= 1; owed--) {
         const x = (Math.random() * cols) | 0;
         if (!rest[x]) flakes.push({ x, y: -1 - Math.random() * 3, speed: 0.5 + Math.random() * 0.8, colour: anyColour() });
       }
       show();
-
-      // A full screen has nothing left to do until someone sweeps it.
-      if (settled >= cols * rows * 0.995 && !crumbs.length && !loose.includes(1)) {
-        flakes = [];
-        cancelAnimationFrame(frame);
-        frame = 0;
-      }
     };
     const play = () => {
       if (calm || frame || document.hidden || !cols) return;
@@ -238,6 +262,9 @@ export function PixelSnow() {
       rows = canvas.height = nextRows;
       rest = new Uint32Array(cols * rows);
       loose = new Uint8Array(cols).fill(1);
+      depth = new Uint16Array(cols);
+      limit = Float32Array.from({ length: cols }, (_, x) => rows * (DRIFT + Math.sin(x * 0.021 + 0.6) * 0.035 + Math.sin(x * 0.057) * 0.014));
+      goal = limit.reduce((sum, height) => sum + height, 0);
       image = c.createImageData(cols, rows);
       pixels = new Uint32Array(image.data.buffer);
       flakes = flakes.filter((f) => f.x < cols && f.y < rows);
