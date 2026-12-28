@@ -17,7 +17,7 @@ export default function NotFound() {
           <span className="sr-only">404. </span>This page wandered off
         </h1>
         <p className="mx-auto mt-4 max-w-[36ch] text-[18px] text-ink-2">
-          The address may be old or mistyped. We looked for it in all six styles.
+          The address may be old or mistyped. We looked for it in every style.
         </p>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
           <Button href="/">Go home</Button>

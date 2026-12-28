@@ -54,6 +54,9 @@ export function Developers() {
         <div className="absolute -top-36 right-4 hidden md:block xl:top-8 xl:-right-48">
           <WatchingSticker look="machine" width={150} tilt={-6} peel keep="machine" />
         </div>
+        <div className="absolute left-[9%] hidden md:block" style={{ top: "calc(100% + 14px)" }}>
+          <WatchingSticker look="sew" width={132} tilt={-8} peel keep="sew" />
+        </div>
         <Card>
           <div className="flex flex-wrap items-center justify-between gap-2 p-3">
             <Tabs id="door" label="Ways in" tabs={TABS} value={door} onChange={setDoor} />
