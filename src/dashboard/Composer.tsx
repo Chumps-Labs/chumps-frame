@@ -41,6 +41,8 @@ interface ComposerProps {
   /** After the first film the field asks for changes instead. */
   following?: boolean;
   hint?: boolean;
+  /** For the example on the landing page: everything is set, and only Send can be pressed. */
+  sendOnly?: boolean;
   inputRef?: Ref<HTMLTextAreaElement>;
 }
 
@@ -159,6 +161,7 @@ export function Composer({
   onStop,
   following,
   hint,
+  sendOnly,
   inputRef,
 }: ComposerProps) {
   const reading = attachments.some((a) => a.state === "reading");
@@ -168,39 +171,43 @@ export function Composer({
     <div>
       <div className="card relative">
         <TracingLine working={working} />
-        <Attachments
-          items={attachments}
-          onChange={onAttachment}
-          onRemove={onRemove}
-          onRemovePicture={onRemovePicture}
-        />
-        <GrowingText
-          ref={inputRef}
-          value={text}
-          onChange={(event) => onText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-            event.preventDefault();
-            if (!working && !reading && ready) onSend();
-          }}
-          onPaste={(event) => {
-            if (event.clipboardData.files.length) return;
-            const pasted = event.clipboardData.getData("text").trim();
-            const [link] = findLinks(pasted);
-            if (link && link === pasted && !text.trim()) {
+        <div inert={sendOnly}>
+          <Attachments
+            items={attachments}
+            onChange={onAttachment}
+            onRemove={onRemove}
+            onRemovePicture={onRemovePicture}
+          />
+          <GrowingText
+            ref={inputRef}
+            value={text}
+            onChange={(event) => onText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
               event.preventDefault();
-              onLink(pasted);
-            }
-          }}
-          enterKeyHint="send"
-          aria-label={following ? "Ask for a change" : "Describe your film"}
-          placeholder={following ? "Ask for a change" : "Describe your film, or paste your product’s link"}
-          className="scroll-thin max-h-[38vh] min-h-[60px] overflow-y-auto bg-transparent px-4 pt-4 pb-2 text-[17px] outline-none placeholder:text-ink-2"
-        />
+              if (!working && !reading && ready) onSend();
+            }}
+            onPaste={(event) => {
+              if (event.clipboardData.files.length) return;
+              const pasted = event.clipboardData.getData("text").trim();
+              const [link] = findLinks(pasted);
+              if (link && link === pasted && !text.trim()) {
+                event.preventDefault();
+                onLink(pasted);
+              }
+            }}
+            enterKeyHint="send"
+            aria-label={following ? "Ask for a change" : "Describe your film"}
+            placeholder={following ? "Ask for a change" : "Describe your film, or paste your product’s link"}
+            className="scroll-thin max-h-[38vh] min-h-[60px] overflow-y-auto bg-transparent px-4 pt-4 pb-2 text-[17px] outline-none placeholder:text-ink-2"
+          />
+        </div>
         <div className="flex flex-wrap items-center gap-x-1 gap-y-2 p-2">
-          <AddMenu onFiles={onFiles} onLink={onLink} />
-          <StylePicker value={style} onChange={onStyle} />
-          <Segmented label="Format" options={FORMATS} value={format} onChange={onFormat} />
+          <div inert={sendOnly} className="contents">
+            <AddMenu onFiles={onFiles} onLink={onLink} />
+            <StylePicker value={style} onChange={onStyle} />
+            <Segmented label="Format" options={FORMATS} value={format} onChange={onFormat} />
+          </div>
           <div className="ml-auto">
             {working ? (
               <Button variant="ink" size="m" data-tap="cut" onClick={onStop}>

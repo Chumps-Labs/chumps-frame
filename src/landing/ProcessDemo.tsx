@@ -15,11 +15,11 @@ import { CHARACTER, SHOTS, shotSeconds, shotStill } from "./clips";
 import { ExampleBrand } from "./ExampleBrand";
 import { useNear } from "./useNear";
 
-/** One example, told with the real dashboard parts. Each entry is a moment and how long it stays. */
+/** One example, told with the real dashboard parts. Each entry is a moment and how long it stays. It waits at "words" until someone presses Send. */
 const SCRIPT = [
   { name: "empty", stay: 700 },
   { name: "pictures", stay: 1000 },
-  { name: "words", stay: 1900 },
+  { name: "words", stay: 0 },
   { name: "sent", stay: 500 },
   { name: "looking", stay: 1100 },
   { name: "planning", stay: 500 },
@@ -72,14 +72,15 @@ export function ProcessDemo() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Preview");
   /** The shot on screen, or -1 before the film has started. */
   const [current, setCurrent] = useState(-1);
-  // With reduced motion the finished state is shown straight away.
-  const moment = calm ? LAST : now;
+  // With reduced motion there are only two states: ready to send, and finished.
+  const moment = calm ? (now >= at("sent") ? LAST : at("words")) : now;
+  const waiting = moment === at("words");
   const ready = moment >= LAST;
   const sent = moment >= at("sent");
   const shots = moment > at("shots") ? SHOTS.length : planned;
 
   useEffect(() => {
-    if (!seen || calm || now >= LAST) return;
+    if (!seen || calm || now >= LAST || now === at("words")) return;
     const timer = window.setTimeout(() => setNow((n) => n + 1), SCRIPT[now].stay);
     return () => window.clearTimeout(timer);
   }, [seen, calm, now]);
@@ -119,9 +120,9 @@ export function ProcessDemo() {
       </div>
 
       <div ref={stage} className="mt-8 grid overflow-hidden rounded-xl border border-line lg:mt-12 lg:h-[690px] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
-        <div inert className="flex min-h-0 flex-col gap-5 p-4 sm:p-6">
+        <div className="flex min-h-0 flex-col gap-5 p-4 sm:p-6">
           <p className="text-base text-ink-2">Example</p>
-          <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-hidden">
+          <div inert className="flex min-h-0 flex-1 flex-col gap-5 overflow-hidden">
             {sent && <YourMessage text={WORDS} attachments={[PICTURES]} />}
             {moment >= at("looking") && (
               <LabMessage working={!ready}>
@@ -155,8 +156,18 @@ export function ProcessDemo() {
               </Card>
             )}
           </div>
+          {waiting && (
+            <div aria-hidden className="note pointer-events-none -mb-3 flex items-end justify-end gap-1 pr-3">
+              <span className="-rotate-3">press send</span>
+              <svg viewBox="0 0 40 48" className="h-10 w-8" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 8c16-3 25 8 25 31" />
+                <path d="M21 31c3 4 5 7 8 10 2-4 4-7 7-10" />
+              </svg>
+            </div>
+          )}
           {!sent && (
             <Composer
+              sendOnly
               text={moment >= at("words") ? WORDS : ""}
               onText={nothing}
               style="custom"
@@ -170,7 +181,7 @@ export function ProcessDemo() {
               onFiles={nothing}
               onLink={nothing}
               working={false}
-              onSend={nothing}
+              onSend={() => waiting && setNow(at("sent"))}
               onStop={nothing}
             />
           )}
@@ -189,7 +200,7 @@ export function ProcessDemo() {
                   <img src={shotStill(shots - 1)} alt="" className="block aspect-video w-full object-cover" />
                 ) : (
                   <div className="grid aspect-video place-items-center px-6">
-                    <p className="text-ink-2">The film appears here.</p>
+                    <p className="text-center text-ink-2">{waiting ? "Press Send, and the film appears here." : "The film appears here."}</p>
                   </div>
                 )}
               </div>
