@@ -1,16 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { HOUSE_STYLES } from "@/presets/styles";
 import { EASE, gsap, reducedMotion } from "@/ui/motion";
 import { tap } from "@/ui/sound";
-import { faceArt, FACE_EYES, pupilOf } from "./posters";
+import { LOOKS } from "./looks";
+import { faceArt, FACE_EYES } from "./posters";
 
 /** Seconds from the ground to the top of a bounce. */
 const RISE = 0.44;
 
 /**
- * The mascot as a sticker that never sits still. It changes style each time it lands. Its eyes follow the
+ * The mascot as a sticker that never sits still. It changes what it is made of each time it lands. Its eyes follow the
  * pointer; close up it stops and leans in, and a tap sends it spinning.
  */
 export function BouncingFace({ onLand, className = "" }: { onLand?: () => void; className?: string }) {
@@ -21,9 +21,13 @@ export function BouncingFace({ onLand, className = "" }: { onLand?: () => void; 
   const shadow = useRef<HTMLSpanElement>(null);
   const [at, setAt] = useState(0);
   const [shut, setShut] = useState(false);
+  const look = LOOKS[at];
+  /** The eyes on show, for the pointer handler. */
+  const eyes = useRef(FACE_EYES[look]);
   const land = useRef(onLand);
   useEffect(() => {
     land.current = onLand;
+    eyes.current = FACE_EYES[look];
   });
 
   useEffect(() => {
@@ -33,7 +37,7 @@ export function BouncingFace({ onLand, className = "" }: { onLand?: () => void; 
     const ground = shadow.current;
     if (!el || !face || !middle || !ground) return;
     const calm = reducedMotion();
-    const next = () => setAt((n) => (n + 1) % HOUSE_STYLES.length);
+    const next = () => setAt((n) => (n + 1) % LOOKS.length);
 
     const pupils = [...el.querySelectorAll<HTMLElement>("[data-pupil]")];
     const moves = pupils.map((pupil) => ({
@@ -43,11 +47,11 @@ export function BouncingFace({ onLand, className = "" }: { onLand?: () => void; 
     const follow = (event: PointerEvent) => {
       const box = face.getBoundingClientRect();
       moves.forEach((move, i) => {
-        const eye = FACE_EYES.centres[i];
+        const eye = eyes.current.centres[i];
         const dx = event.clientX - (box.left + box.width * eye.x);
         const dy = event.clientY - (box.top + box.height * eye.y);
         const far = Math.hypot(dx, dy) || 1;
-        const pull = Math.min(1, far / 120) * el.offsetWidth * FACE_EYES.radius * 0.32;
+        const pull = Math.min(1, far / 120) * el.offsetWidth * eyes.current.reach;
         move.x((dx / far) * pull);
         move.y((dy / far) * pull);
       });
@@ -146,8 +150,8 @@ export function BouncingFace({ onLand, className = "" }: { onLand?: () => void; 
     };
   }, []);
 
-  const style = HOUSE_STYLES[at];
-  const size = FACE_EYES.radius * 1.36 * 100;
+  const { centres, pupil, fill } = FACE_EYES[look];
+  const size = pupil * 100;
 
   return (
     <button ref={root} type="button" data-tap="none" aria-label="Make the Chumps mascot jump" className={`relative block aspect-square touch-manipulation select-none ${className}`}>
@@ -155,7 +159,7 @@ export function BouncingFace({ onLand, className = "" }: { onLand?: () => void; 
       <span ref={body} aria-hidden className="absolute inset-0 block origin-[50%_92%]">
         <span ref={turn} className="absolute inset-0 block">
           {/* All of them stay in the page, so a change of style never flickers. */}
-          {HOUSE_STYLES.map(({ id }) =>
+          {LOOKS.map((id) =>
             [false, true].map((closed) => (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -165,13 +169,13 @@ export function BouncingFace({ onLand, className = "" }: { onLand?: () => void; 
                 width={520}
                 height={520}
                 draggable={false}
-                className={`absolute inset-0 size-full ${id === style.id && closed === shut ? "" : "opacity-0"}`}
+                className={`absolute inset-0 size-full ${id === look && closed === shut ? "" : "opacity-0"}`}
               />
             )),
           )}
-          {FACE_EYES.centres.map((eye) => (
+          {centres.map((eye, i) => (
             <span
-              key={eye.x}
+              key={i}
               data-pupil
               className={`absolute rounded-full ${shut ? "opacity-0" : ""}`}
               style={{
@@ -179,11 +183,9 @@ export function BouncingFace({ onLand, className = "" }: { onLand?: () => void; 
                 height: `${size}%`,
                 left: `${eye.x * 100 - size / 2}%`,
                 top: `${eye.y * 100 - size / 2}%`,
-                background: pupilOf(style.id),
+                background: fill,
               }}
-            >
-              <span className="absolute top-[16%] left-[18%] size-[30%] rounded-full bg-white" />
-            </span>
+            />
           ))}
         </span>
       </span>

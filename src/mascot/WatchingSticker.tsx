@@ -3,12 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { EASE, gsap, reducedMotion, T } from "@/ui/motion";
 import { Sticker } from "@/ui/Sticker";
-import type { HouseStyleId } from "@/presets/styles";
-import { faceArt, FACE_EYES, pupilOf } from "./posters";
+import type { Look } from "./looks";
+import { faceArt, FACE_EYES } from "./posters";
 
 interface WatchingStickerProps {
   /** What it is made of. */
-  look?: HouseStyleId;
+  look?: Look;
   width: number;
   tilt?: number;
   peel?: boolean;
@@ -18,16 +18,17 @@ interface WatchingStickerProps {
   className?: string;
 }
 
-/** The mascot as a sticker, in any style. Its pupils follow the pointer. */
-export function WatchingSticker({ look = "sew", width, tilt = 0, peel = false, keep, sleeps = false, className = "" }: WatchingStickerProps) {
+/** The mascot as a sticker, made of anything. Its pupils follow the pointer. */
+export function WatchingSticker({ look = "fur", width, tilt = 0, peel = false, keep, sleeps = false, className = "" }: WatchingStickerProps) {
   const root = useRef<HTMLDivElement>(null);
+  const eyes = FACE_EYES[look];
   const [awake, setAwake] = useState(!sleeps);
 
   useEffect(() => {
     const el = root.current;
     if (!el || !awake || reducedMotion()) return;
     const pupils = [...el.querySelectorAll<HTMLElement>("[data-pupil]")];
-    const reach = width * FACE_EYES.radius * 0.3;
+    const reach = width * eyes.reach;
     const moves = pupils.map((pupil) => ({
       x: gsap.quickTo(pupil, "x", { duration: T.move, ease: EASE.settle }),
       y: gsap.quickTo(pupil, "y", { duration: T.move, ease: EASE.settle }),
@@ -35,7 +36,7 @@ export function WatchingSticker({ look = "sew", width, tilt = 0, peel = false, k
     const follow = (event: PointerEvent) => {
       const box = (el.querySelector(".sticker-body") ?? el).getBoundingClientRect();
       moves.forEach((move, i) => {
-        const eye = FACE_EYES.centres[i];
+        const eye = eyes.centres[i];
         const dx = event.clientX - (box.left + box.width * eye.x);
         const dy = event.clientY - (box.top + box.height * eye.y);
         const far = Math.hypot(dx, dy) || 1;
@@ -49,9 +50,9 @@ export function WatchingSticker({ look = "sew", width, tilt = 0, peel = false, k
       window.removeEventListener("pointermove", follow);
       gsap.killTweensOf(pupils);
     };
-  }, [awake, width]);
+  }, [awake, eyes, width]);
 
-  const pupil = width * FACE_EYES.radius * 1.36;
+  const pupil = width * eyes.pupil;
 
   return (
     <div
@@ -63,21 +64,19 @@ export function WatchingSticker({ look = "sew", width, tilt = 0, peel = false, k
     >
       <Sticker src={faceArt(look, !awake)} width={width} tilt={tilt} peel={peel} keep={keep}>
         {awake &&
-          FACE_EYES.centres.map((eye) => (
+          eyes.centres.map((eye) => (
             <span
               key={eye.x}
               data-pupil
               className="absolute rounded-full"
               style={{
-                background: pupilOf(look),
+                background: eyes.fill,
                 width: pupil,
                 height: pupil,
                 left: width * eye.x - pupil / 2,
                 top: width * eye.y - pupil / 2,
               }}
-            >
-              <span className="absolute top-[16%] left-[18%] size-[30%] rounded-full bg-white" />
-            </span>
+            />
           ))}
       </Sticker>
     </div>

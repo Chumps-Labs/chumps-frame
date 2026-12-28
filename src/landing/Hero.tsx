@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import { Mascot } from "@/mascot/Mascot";
 import { WatchingSticker } from "@/mascot/WatchingSticker";
 import type { Wave } from "@/mascot/wave";
-import { HOUSE_STYLES, type HouseStyleId } from "@/presets/styles";
+import { nextLook, type Look } from "@/mascot/looks";
 import { Button } from "@/ui/Button";
 import { Dialog } from "@/ui/Dialog";
 import { Play } from "@/ui/icons";
@@ -32,10 +32,10 @@ export function Hero() {
   const [film, setFilm] = useState(false);
   const hero = useRef<HTMLElement>(null);
   /** What the heading wears. It changes when the wave starts, not when the tap lands. */
-  const [look, setLook] = useState<{ now: HouseStyleId; before: HouseStyleId | null; wave: Wave | null }>({ now: style, before: null, wave: null });
-  const change = useCallback((id: HouseStyleId, wave: Wave | null) => setLook((was) => ({ now: id, before: wave && was.now, wave })), []);
+  const [look, setLook] = useState<{ now: Look; before: Look | null; wave: Wave | null }>({ now: style, before: null, wave: null });
+  const change = useCallback((id: Look, wave: Wave | null) => setLook((was) => ({ now: id, before: wave && was.now, wave })), []);
   const settle = useCallback(() => setLook((was) => ({ now: was.now, before: null, wave: null })), []);
-  const next = () => pick(HOUSE_STYLES[(HOUSE_STYLES.findIndex((option) => option.id === style) + 1) % HOUSE_STYLES.length].id);
+  const next = () => pick(nextLook(style));
 
   return (
     <section ref={hero} id="top" className="relative mx-auto flex w-full max-w-[1440px] flex-col px-4 sm:px-8 lg:min-h-[min(calc(100svh-70px),940px)] lg:px-12">

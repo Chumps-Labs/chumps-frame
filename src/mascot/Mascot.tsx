@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { HOUSE_STYLES, STYLE_BY_ID, type HouseStyleId } from "@/presets/styles";
 import { EASE, gsap, reducedMotion, T } from "@/ui/motion";
+import { lookName, LOOKS, type Look } from "./looks";
 import type { MascotScene } from "./MascotScene";
 import { createRipple } from "./ripple";
 import type { Wave } from "./wave";
@@ -11,15 +11,16 @@ import { heroArt } from "./posters";
 
 const BEST_RATIO = 1.75;
 /** The typeface the hero heading wears in each style. */
-const HEADING_FACE: Record<HouseStyleId, string> = {
+const HEADING_FACE: Record<Look, string> = {
   draw: "Film Hand",
-  sew: "Film Slab",
+  fur: "Film Slab",
+  sew: "Pixelify Sans",
   print: "Film Condensed",
   build: "Film Serif",
-  pour: "Film Round",
-  machine: "Geist",
+  pour: "Film Goo",
+  machine: "Film Panel",
 };
-const headingFont = (id: HouseStyleId) => document.fonts.load(`40px "${HEADING_FACE[id]}"`).catch(() => []);
+const headingFont = (id: Look) => document.fonts.load(`40px "${HEADING_FACE[id]}"`).catch(() => []);
 
 /** Two taps this close in time and place change the style. */
 const DOUBLE = { ms: 380, px: 28 };
@@ -51,16 +52,16 @@ const loaderGone = () =>
   });
 
 interface MascotProps {
-  style: HouseStyleId;
+  style: Look;
   /** Asked for another style, by a double tap or the keyboard. */
   onNext: () => void;
   /** The change starts now. Without a wave it happens at once. */
-  onWave: (id: HouseStyleId, wave: Wave | null) => void;
+  onWave: (id: Look, wave: Wave | null) => void;
   className?: string;
 }
 
 /** A wave from a point in the mascot's place that crosses the whole section around it. */
-function waveFrom(el: HTMLElement, from: { x: number; y: number } | null, id: HouseStyleId): Wave {
+function waveFrom(el: HTMLElement, from: { x: number; y: number } | null, id: Look): Wave {
   const box = el.getBoundingClientRect();
   const around = (el.closest("section") ?? el).getBoundingClientRect();
   const x = box.left + (from?.x ?? box.width / 2);
@@ -78,7 +79,7 @@ export function Mascot({ style, onNext, onWave, className = "" }: MascotProps) {
   const scene = useRef<MascotScene | null>(null);
   const wanted = useRef(style);
   /** Swaps the live suit behind the ripple. Set while the scene is running. */
-  const morph = useRef<((id: HouseStyleId) => void) | null>(null);
+  const morph = useRef<((id: Look) => void) | null>(null);
   /** Where the ripple starts, in px from the top left of the mascot's place. */
   const origin = useRef<{ x: number; y: number } | null>(null);
   const announce = useRef(onWave);
@@ -176,7 +177,7 @@ export function Mascot({ style, onNext, onWave, className = "" }: MascotProps) {
       };
       // The other suits are only made ready once the first one has proven smooth.
       const prepare = async () => {
-        for (const { id } of HOUSE_STYLES) {
+        for (const id of LOOKS) {
           await idle();
           if (gone || !scene.current) return;
           await lab.warm(id);
@@ -229,7 +230,8 @@ export function Mascot({ style, onNext, onWave, className = "" }: MascotProps) {
         lab.press();
         tap("stick", 1.25);
       };
-      const up = () => {
+      const up = (event: PointerEvent) => {
+        if (event.pointerType === "touch") lab.leave();
         if (!held) return;
         held = null;
         el.style.cursor = "";
@@ -299,7 +301,7 @@ export function Mascot({ style, onNext, onWave, className = "" }: MascotProps) {
       ref={host}
       role="button"
       tabIndex={0}
-      aria-label={`The Chumps mascot, made in the ${STYLE_BY_ID[style].name} style. Change the style`}
+      aria-label={`The Chumps mascot, made of ${lookName(style)}. Change what it is made of`}
       onKeyDown={(event) => {
         if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();

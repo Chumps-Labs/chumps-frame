@@ -1,4 +1,4 @@
-import type { HouseStyleId } from "@/presets/styles";
+import type { Look } from "./looks";
 
 /** One square of the ripple, in CSS px. */
 export const CELL = 11;
@@ -8,7 +8,7 @@ const SPEED = 0.85; // px per ms
 
 /** One change of style, shared by everything it passes over. Places are in page px of the window. */
 export interface Wave {
-  id: HouseStyleId;
+  id: Look;
   x: number;
   y: number;
   /** Distance to the farthest corner it has to reach. */

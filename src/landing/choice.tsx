@@ -3,12 +3,12 @@
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { create } from "zustand";
-import type { HouseStyleId } from "@/presets/styles";
+import type { Look } from "@/mascot/looks";
 import { Button } from "@/ui/Button";
 
-/** The style chosen in the hero. Every "Start a film" button carries it to the dashboard. */
-export const useChoice = create<{ style: HouseStyleId; pick: (style: HouseStyleId) => void }>()((set) => ({
-  style: "sew",
+/** What the hero mascot is made of. Blue fur is its own look, not a film style. Every "Start a film" button carries it to the dashboard. */
+export const useChoice = create<{ style: Look; pick: (style: Look) => void }>()((set) => ({
+  style: "fur",
   pick: (style) => set({ style }),
 }));
 
@@ -23,7 +23,7 @@ export function StartButton({
 }) {
   const style = useChoice((s) => s.style);
   const router = useRouter();
-  const href = `/films?style=${style}`;
+  const href = style === "fur" ? "/films" : `/films?style=${style}`;
   // The dashboard's code is fetched when someone reaches for the button, not on every visit.
   const ready = () => router.prefetch(href);
   return (

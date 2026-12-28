@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import type { HouseStyleId } from "@/presets/styles";
-import { createFur, type Fur } from "./furShader";
-import { buildSuit, chrome, type Suit } from "./materials";
+import type { Look } from "./looks";
+import { buildProps, type PropSet } from "./props";
+import { buildSuit } from "./suits";
+import type { Suit } from "./suits/parts";
 
 /** A damped spring. Everything that moves in the scene is one of these. */
 class Spring {
@@ -23,13 +24,6 @@ class Spring {
   }
 }
 
-class Helix extends THREE.Curve<THREE.Vector3> {
-  getPoint(t: number, target = new THREE.Vector3()): THREE.Vector3 {
-    const a = t * Math.PI * 2 * 5.5;
-    return target.set(Math.cos(a) * 0.2, (t - 0.5) * 0.78, Math.sin(a) * 0.2);
-  }
-}
-
 interface Prop {
   object: THREE.Object3D;
   home: THREE.Vector3;
@@ -38,8 +32,7 @@ interface Prop {
   spin: number;
   x: Spring;
   y: Spring;
-  fur?: Fur;
-  /** Only the metal spring: how far it is stretched. */
+  /** Only the spring: how far it is stretched. */
   coil?: Spring;
   touched?: boolean;
 }
@@ -56,7 +49,7 @@ export interface Pose {
 
 interface MascotOptions {
   canvas: HTMLCanvasElement;
-  style: HouseStyleId;
+  style: Look;
   props?: boolean;
   zoom?: number;
   /** Accept a software renderer. Only for making the poster images. */
@@ -66,11 +59,13 @@ interface MascotOptions {
 /** The space the whole group needs, in scene units. Posters are drawn at this ratio. */
 const FRAME = { width: 3.96, height: 3.12 };
 
+/** Where the big front prop lies. The boxes have bars out to the edge, so it makes room for them. */
+const BALL = { fur: -1.2, box: -1.33 };
 const REST = { yaw: -0.36, pitch: 0.11, roll: 0.085 };
 const LEAN = THREE.MathUtils.degToRad(8);
 const IDLE_AFTER = 20;
 const SHADOW_BLOBS = 6;
-/** How near the pointer must be to set the metal spring off, in scene units. */
+/** How near the pointer must be to set the spring off, in scene units. */
 const COIL_REACH = 0.46;
 
 export class MascotScene {
@@ -79,13 +74,14 @@ export class MascotScene {
   private camera = new THREE.PerspectiveCamera(26, 1, 0.1, 40);
   private body = new THREE.Group();
   private squash = new THREE.Group();
-  private suits = new Map<HouseStyleId, Suit>();
+  private suits = new Map<Look, Suit>();
   private suit: Suit;
   private props: Prop[] = [];
+  private sets = new Map<Look, PropSet>();
+  private set: PropSet | undefined;
   private blobs: THREE.Vector4[] = [];
   private hit: THREE.Mesh;
   private raycaster = new THREE.Raycaster();
-  private ratio = 1;
   private zoom: number;
   /** Width over height of the place the mascot fills. The canvas itself is larger. */
   private aspect = 1;
@@ -109,6 +105,10 @@ export class MascotScene {
   private squish = new Spring(260, 9);
   private hop = new Spring(190, 13);
   private lids = new Spring(420, 34);
+  /** 1 while someone points at the body: the bars come alive. */
+  private lively = new Spring(46, 13);
+  private levels = [0, 0, 0, 0, 0, 0];
+  private pulsing = true;
   private swayX = new Spring(80, 7);
   private swayY = new Spring(80, 7);
 
@@ -151,17 +151,16 @@ export class MascotScene {
     this.squash.add(this.body);
     this.scene.add(this.squash);
 
-    this.suit = this.wear(options.style);
-    this.suit.group.visible = true;
-
     this.hit = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.1, 1.8), new THREE.MeshBasicMaterial());
     this.hit.visible = false;
     this.body.add(this.hit);
+    this.suit = this.wear(options.style);
 
     if (options.props !== false) {
       this.addShadow();
       this.addProps();
     }
+    this.show(options.style);
   }
 
   /** Per-material light levels only count when the environment is set on the material itself. */
@@ -173,7 +172,7 @@ export class MascotScene {
     });
   }
 
-  private wear(id: HouseStyleId): Suit {
+  private wear(id: Look): Suit {
     let suit = this.suits.get(id);
     if (!suit) {
       suit = buildSuit(id);
@@ -182,6 +181,7 @@ export class MascotScene {
       this.suits.set(id, suit);
       this.body.add(suit.group);
     }
+    this.dress(id);
     return suit;
   }
 
@@ -214,43 +214,31 @@ export class MascotScene {
   }
 
   private addProps() {
-    const furBall = (radius: number, root: string, mid: string, tip: string) =>
-      createFur(new THREE.SphereGeometry(radius, 36, 26), {
-        root,
-        mid,
-        tip,
-        length: radius * 0.36,
-        density: 66,
-        shells: 26,
-      });
-    const orange = furBall(0.31, "#8a2703", "#ff7420", "#ffcf97");
-    const blue = furBall(0.17, "#0b1a66", "#3560f7", "#a9c1ff");
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.29, 64, 44), chrome());
-    const spring = new THREE.Mesh(new THREE.TubeGeometry(new Helix(), 260, 0.04, 14), chrome());
-    spring.rotation.set(0.35, 0.2, 0.55);
-
-    const place = (object: THREE.Object3D, x: number, y: number, z: number, radius: number, spin: number, fur?: Fur) => {
-      object.position.set(x, y, z);
-      this.light(object);
+    const place = (x: number, y: number, z: number, radius: number, spin = 0) => {
+      const object = new THREE.Group();
       this.scene.add(object);
-      this.props.push({
-        object,
-        home: new THREE.Vector3(x, y, z),
-        radius,
-        phase: this.props.length * 1.9,
-        spin,
-        x: new Spring(46, 7),
-        y: new Spring(46, 7),
-        fur,
-      });
+      this.props.push({ object, home: new THREE.Vector3(x, y, z), radius, phase: this.props.length * 1.9, spin, x: new Spring(46, 7), y: new Spring(46, 7) });
     };
-    place(orange.mesh, -1.2, -0.63, 0.98, 0.38, 0, orange);
-    place(blue.mesh, 1.32, 1.02, 0.1, 0.2, 0, blue);
-    place(ball, 1.3, -0.68, 0.86, 0.29, 0);
-    place(spring, -1.32, 0.92, -0.25, 0.24, 0.5);
-    const metal = this.props[this.props.length - 1];
-    metal.coil = new Spring(310, 4.4);
-    metal.y = new Spring(150, 5);
+    place(BALL.fur, -0.63, 0.98, 0.38);
+    place(1.32, 1.02, 0.1, 0.2);
+    place(1.3, -0.68, 0.86, 0.29);
+    place(-1.32, 0.92, -0.25, 0.24, 0.5);
+    const coil = this.props[3];
+    coil.object.rotation.set(0.35, 0.2, 0.55);
+    coil.coil = new Spring(310, 4.4);
+    coil.y = new Spring(150, 5);
+  }
+
+  /** Make the four props of a look. They wait, hidden, in the places the props float in. */
+  private dress(id: Look) {
+    if (!this.props.length || this.sets.has(id)) return;
+    const set = buildProps(id);
+    this.sets.set(id, set);
+    set.items.forEach((item, i) => {
+      item.visible = false;
+      this.light(item);
+      this.props[i].object.add(item);
+    });
   }
 
   /** Pointer distance from a prop, at the depth of that prop. */
@@ -261,19 +249,19 @@ export class MascotScene {
     return { dx, dy, d: Math.hypot(dx, dy) || 0.001 };
   }
 
-  /** Squash the metal spring and let go. */
+  /** Squash the spring and let go. */
   private boing(prop: Prop, force: number) {
     if (!prop.coil) return;
     prop.coil.v -= force;
     prop.y.v += force * 0.16;
   }
 
-  /** True when the point is on the metal spring. */
+  /** True when the point is on the spring. */
   onSpring(x: number, y: number): boolean {
     return this.props.some((prop) => prop.coil && this.apart(prop, x, y).d < COIL_REACH);
   }
 
-  /** A tap on the metal spring. */
+  /** A tap on the spring. */
   pluck() {
     this.lastActive = this.time;
     for (const prop of this.props) this.boing(prop, 11);
@@ -283,7 +271,6 @@ export class MascotScene {
   resize(width: number, height: number, ratio: number, bleed = 0) {
     if (width < 2 || height < 2) return;
     const full = { width: width + bleed * 2, height: height + bleed * 2 };
-    this.ratio = ratio;
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(full.width, full.height, false);
     this.aspect = width / height;
@@ -308,6 +295,13 @@ export class MascotScene {
     this.lastActive = this.time;
     this.pointer.set(x, y);
     this.pointerInside = inside;
+    this.lively.target = inside && this.touches(x, y) ? 1 : 0;
+  }
+
+  /** A finger has no hover. When it lifts, nothing is pointed at any more. */
+  leave() {
+    this.pointerInside = false;
+    this.lively.target = 0;
   }
 
   /** True when the point is on the body, so the page can show a grab cursor. */
@@ -343,26 +337,36 @@ export class MascotScene {
   }
 
   /** Change material at once. With `bounce` the new one lands with a small hop. */
-  setStyle(id: HouseStyleId, bounce = false) {
+  setStyle(id: Look, bounce = false) {
     this.lastActive = this.time;
     this.show(id);
     if (!bounce) return;
     this.squish.v += 7;
     this.hop.v = 2.6;
+    this.props.forEach((prop, i) => {
+      prop.y.v += 1.6 + i * 0.35;
+      this.boing(prop, 7);
+    });
     this.blink();
   }
 
-  private show(id: HouseStyleId) {
+  private show(id: Look) {
     this.suit.group.visible = false;
+    this.set?.items.forEach((item) => (item.visible = false));
     this.suit = this.wear(id);
+    this.set = this.sets.get(id);
     this.suit.group.visible = true;
+    this.set?.items.forEach((item) => (item.visible = true));
+    this.pulsing = true;
+    if (this.props.length) this.props[0].home.x = id === "fur" ? BALL.fur : BALL.box;
   }
 
   /** Build the other suits ahead of time so the first switch does not stall. */
-  async warm(id: HouseStyleId) {
+  async warm(id: Look) {
     if (this.suits.has(id)) return;
     // The new suit stays hidden. Compiling reaches hidden meshes too.
-    await this.renderer.compileAsync(this.wear(id).group, this.camera, this.scene);
+    const { group } = this.wear(id);
+    await Promise.all([group, ...(this.sets.get(id)?.items ?? [])].map((part) => this.renderer.compileAsync(part, this.camera, this.scene)));
   }
 
   private step(dt: number) {
@@ -380,7 +384,7 @@ export class MascotScene {
     }
     this.lids.target = this.time < this.blinkUntil ? 1 : idle ? 0.56 : this.squish.x > 0.5 ? 0.45 : 0;
 
-    for (const s of [this.leanX, this.leanY, this.turnX, this.turnY, this.gazeX, this.gazeY, this.squish, this.hop, this.lids]) {
+    for (const s of [this.leanX, this.leanY, this.turnX, this.turnY, this.gazeX, this.gazeY, this.squish, this.hop, this.lids, this.lively]) {
       s.step(dt);
     }
     const drift = (v: number) => THREE.MathUtils.clamp(v, -2.2, 2.2);
@@ -389,6 +393,14 @@ export class MascotScene {
     this.swayX.step(dt);
     this.swayY.step(dt);
 
+    this.props.forEach((_, i) => {
+      const turn = this.set?.turns?.[i];
+      const item = this.set?.items[i];
+      if (!turn || !item) return;
+      item.rotation.x += turn.x * dt;
+      item.rotation.y += turn.y * dt;
+      item.rotation.z += turn.z * dt;
+    });
     for (const prop of this.props) {
       // Where the pointer meets this prop's depth.
       const { dx, dy, d } = this.apart(prop, p.x, p.y);
@@ -419,11 +431,20 @@ export class MascotScene {
       REST.yaw + this.leanY.x + this.turnY.x,
       REST.roll - this.leanY.x * 0.35,
     );
-    this.look(this.gazeX.x, this.gazeY.x, this.lids.x);
+    this.suit.look(this.gazeX.x, this.gazeY.x, THREE.MathUtils.clamp(this.lids.x, 0, 1), false);
     this.suit.sway?.set(this.swayX.x, this.swayY.x, 0);
-    this.suit.tick?.(this.time, this.ratio);
+    this.suit.tick?.(this.time);
+    this.set?.tick?.(this.time);
+    const lively = THREE.MathUtils.clamp(this.lively.x, 0, 1);
+    // One more call after it fades, to put the bars back at rest.
+    if (lively > 0.002 || this.pulsing) {
+      const t = this.time;
+      this.levels = this.levels.map((_, i) => THREE.MathUtils.clamp(0.5 + 0.36 * Math.sin(t * (3 + ((i * 5) % 4) * 0.55) + i * 1.9) + 0.2 * Math.sin(t * 5.3 + i * 2.7), 0, 1));
+      this.suit.pulse(this.levels, lively > 0.002 ? lively : 0, t);
+      this.pulsing = lively > 0.002;
+    }
 
-    this.props.forEach((prop) => {
+    this.props.forEach((prop, i) => {
       const bob = Math.sin(this.time * 1.25 + prop.phase) * 0.055;
       prop.object.position.set(prop.home.x + prop.x.x, prop.home.y + prop.y.x + bob, prop.home.z);
       if (prop.coil) {
@@ -434,7 +455,7 @@ export class MascotScene {
         prop.object.rotation.z = 0.55 + prop.coil.x * 0.22;
       }
       if (prop.spin) prop.object.rotation.y = 0.2 + this.time * prop.spin + prop.x.x;
-      prop.fur?.sway.set(-prop.x.v * 0.5, -prop.y.v * 0.5 - Math.cos(this.time * 1.25 + prop.phase) * 0.12, 0);
+      this.set?.fur?.[i]?.sway.set(-prop.x.v * 0.5, -prop.y.v * 0.5 - Math.cos(this.time * 1.25 + prop.phase) * 0.12, 0);
     });
     this.castShadow();
   }
@@ -453,12 +474,6 @@ export class MascotScene {
         0.4 / (1 + height * height * 7),
       );
     });
-  }
-
-  private look(x: number, y: number, lids: number) {
-    for (const ball of this.suit.balls) ball.rotation.set(y, x, 0);
-    for (const lid of this.suit.lids) lid.rotation.x = THREE.MathUtils.lerp(-1.18, 1.3, lids);
-    for (const arc of this.suit.arcs) arc.visible = lids > 0.86;
   }
 
   /** Advance by real time and draw one frame. */
@@ -484,15 +499,20 @@ export class MascotScene {
   still(pose: Pose = {}) {
     this.place();
     this.body.rotation.set(pose.pitch ?? REST.pitch, pose.yaw ?? REST.yaw, pose.roll ?? REST.roll);
-    this.look(pose.gazeX ?? 0.2, pose.blank ? Math.PI : (pose.gazeY ?? 0), pose.lids ?? 0);
+    this.suit.look(pose.gazeX ?? 0.2, pose.gazeY ?? 0, pose.lids ?? 0, pose.blank ?? false);
     this.renderer.render(this.scene, this.camera);
   }
 
-  /** Where a point on the body lands in the canvas, as 0 to 1 fractions. */
-  project(point: THREE.Vector3): { x: number; y: number } {
+  /** Where the eyes land in the canvas, and how big they are, as 0 to 1 fractions of its width. */
+  eyes(): { centres: { x: number; y: number }[]; radius: number } {
     this.scene.updateMatrixWorld(true);
-    const v = this.body.localToWorld(point.clone()).project(this.camera);
-    return { x: v.x / 2 + 0.5, y: 0.5 - v.y / 2 };
+    const { at, radius } = this.suit.eyes;
+    const land = (point: THREE.Vector3) => {
+      const v = this.body.localToWorld(point.clone()).project(this.camera);
+      return { x: v.x / 2 + 0.5, y: 0.5 - v.y / 2 };
+    };
+    const side = land(at[0].clone().setX(at[0].x - radius));
+    return { centres: at.map(land), radius: Math.abs(land(at[0]).x - side.x) };
   }
 
   dispose() {
