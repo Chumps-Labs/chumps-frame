@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import type { Look } from "@/mascot/looks";
+import { filmArt } from "@/mascot/posters";
 import { HOUSE_STYLES } from "@/presets/styles";
 import { kitFor } from "./kits";
 import { spriteId, type FilmAssets } from "./render";
@@ -48,9 +50,9 @@ export async function loadAssets(board: Storyboard, pictures: Record<string, str
     voices.add(kitFor(board, shot.style ?? board.style).voice);
     if (shot.kind === "split") HOUSE_STYLES.forEach((style) => voices.add(kitFor(board, style.id).voice));
     if (shot.screen && pictures[shot.screen]) wanted.push([shot.screen, pictures[shot.screen]]);
-    const sprites = shot.kind === "split" ? HOUSE_STYLES.map((s) => s.id) : shot.kind === "mascot" ? [shot.style ?? "sew"] : [];
+    const sprites: Look[] = shot.kind === "split" ? HOUSE_STYLES.map((s) => s.id) : shot.kind === "mascot" ? [shot.style ?? "fur"] : [];
     for (const style of sprites) {
-      wanted.push([spriteId(style), `/mascot/film-${style}.webp`], [spriteId(style, true), `/mascot/film-${style}-shut.webp`]);
+      wanted.push([spriteId(style), filmArt(style)], [spriteId(style, true), filmArt(style, true)]);
     }
   }
   const [loaded] = await Promise.all([

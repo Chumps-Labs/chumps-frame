@@ -1,4 +1,5 @@
-import { HOUSE_STYLES, type HouseStyleId } from "@/presets/styles";
+import type { Look } from "@/mascot/looks";
+import { HOUSE_STYLES } from "@/presets/styles";
 import { kitFor, type Kit } from "./kits";
 import { drawProp } from "./props";
 import { clamp, ease, fitText, fontOf, lerp, VOICES, type Box, type Picture, type Stage } from "./stage";
@@ -9,7 +10,7 @@ export interface FilmAssets {
   pictures: Map<string, Picture>;
 }
 
-export const spriteId = (style: HouseStyleId, shut = false) => `mascot:${style}${shut ? ":shut" : ""}`;
+export const spriteId = (style: Look, shut = false) => `mascot:${style}${shut ? ":shut" : ""}`;
 
 /** The word that gets the accent: the product's name if it is there, otherwise the last word. */
 function strongWord(board: Storyboard, words: string[]): number {
@@ -190,7 +191,7 @@ function end(s: Stage, kit: Kit, board: Storyboard, shot: Shot) {
 }
 
 /** The creature hops on the beat and blinks once in a while. */
-function creature(s: Stage, assets: FilmAssets, style: HouseStyleId, x: number, floor: number, size: number, arrive = 1) {
+function creature(s: Stage, assets: FilmAssets, style: Look, x: number, floor: number, size: number, arrive = 1) {
   const { c, t, beat } = s;
   const shut = t % (beat * 3) > beat * 2.7;
   const image = assets.pictures.get(spriteId(style, shut)) ?? assets.pictures.get(spriteId(style));
@@ -213,7 +214,7 @@ function mascot(s: Stage, kit: Kit, board: Storyboard, shot: Shot, assets: FilmA
   const { w, h, u, portrait } = s;
   const m = 10 * u;
   const arrive = ease.back(clamp((s.t - 0.05) / 0.4));
-  const style = shot.style ?? "sew";
+  const style = shot.style ?? "fur";
   if (portrait) {
     creature(s, assets, style, w * 0.5, h * 0.56, 84 * u, arrive);
     setText(s, kit, board, shot.text, { x: m, y: h * 0.62, w: w - 2 * m, h: h * 0.26 }, { max: 21 * u, place: "top" });
