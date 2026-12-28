@@ -1,26 +1,34 @@
-import type { HouseStyleId } from "@/presets/styles";
+import type { Look } from "@/mascot/looks";
 
 const LINES = ["Launch films", "in any style", "you can name"];
 
-/** The heading, made of the same stuff as the mascot. Every style keeps the same line height, so nothing moves. */
-function Words({ style }: { style: HouseStyleId }) {
+/** The heading, made of the same stuff as the mascot. Every look keeps the same line height, so nothing moves. */
+/** Cut paper: every letter is its own piece, so each gets its own colour. */
+const cutOut = (line: string) =>
+  [...line].map((letter, i) => (
+    <span key={i} className="hero-letter">
+      {letter}
+    </span>
+  ));
+
+function Words({ style }: { style: Look }) {
   return LINES.map((line, i) => (
     <span key={line} className="hero-line">
-      {style === "sew" && (
+      {style === "fur" && (
         // One px on the baseline, taken back by a margin, so its words land exactly on the real ones.
         <svg aria-hidden width="1" height="1" className="hero-stitch">
           <text y="1">{i === 2 ? `${line}.` : line}</text>
         </svg>
       )}
       <span className="hero-words">
-        {line}
+        {style === "build" ? cutOut(line) : line}
         {i === 2 && <span className="hero-dot">.</span>}
       </span>
     </span>
   ));
 }
 
-export function HeroHeading({ style, before }: { style: HouseStyleId; before: HouseStyleId | null }) {
+export function HeroHeading({ style, before }: { style: Look; before: Look | null }) {
   return (
     <div className="relative">
       <svg aria-hidden width="0" height="0" className="absolute">

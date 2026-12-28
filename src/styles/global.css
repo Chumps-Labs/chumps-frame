@@ -57,6 +57,16 @@
   font-display: swap;
 }
 @font-face {
+  font-family: "Film Goo";
+  src: url("/fonts/film/goo.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Film Panel";
+  src: url("/fonts/film/panel.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
   font-family: "Geist Fallback";
   src: local("Arial");
   ascent-override: 95.94%;
@@ -125,7 +135,7 @@ button {
   letter-spacing: -0.05em;
 }
 
-/* The hero heading in each house style. --size evens out how wide the typefaces run. */
+/* The hero heading in each look. --size evens out how wide the typefaces run. */
 .hero-line {
   display: block;
   height: 0.98em;
@@ -147,30 +157,31 @@ button {
   font-weight: 400;
 }
 [data-look="draw"] {
-  --size: 1.2;
+  --size: 1.1;
   font-family: "Film Hand", cursive;
-  letter-spacing: -0.005em;
-  color: #fff;
+  letter-spacing: 0.005em;
 }
+/* Pen hatching inside an ink outline, like the bars. */
 [data-look="draw"] .hero-words {
-  -webkit-text-stroke: 0.085em var(--ink);
-  paint-order: stroke fill;
-  text-shadow: 0.05em 0.05em 0 #b9c4d4;
+  background: repeating-linear-gradient(-52deg, #14151c 0 0.034em, #fff 0.036em 0.058em);
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 0.032em #14151c;
 }
-[data-look="sew"] {
+[data-look="fur"] {
   --size: 0.81;
   font-family: "Film Slab", "Geist Fallback", serif;
   letter-spacing: 0.03em;
   color: var(--blue);
 }
-[data-look="sew"] .hero-words {
+[data-look="fur"] .hero-words {
   -webkit-text-stroke: 0.085em var(--blue);
   paint-order: stroke fill;
   text-shadow: 0.02em 0.045em 0 #1a2f9c;
 }
 /* The fuzz has a fixed size in px. Small letters would drown in it. */
 @media (min-width: 1024px) {
-  [data-look="sew"] .hero-words {
+  [data-look="fur"] .hero-words {
     filter: url("#felt");
   }
 }
@@ -181,53 +192,87 @@ button {
   stroke-dasharray: 0.055em 0.045em;
   stroke-linecap: round;
 }
+/* Cross stitch: rows of green yarn with a lime border around every letter. */
+[data-look="sew"] {
+  --size: 0.86;
+  font-family: "Pixelify Sans", monospace;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+[data-look="sew"] .hero-words {
+  background:
+    repeating-linear-gradient(115deg, rgb(255 255 255 / 0.16) 0 0.012em, transparent 0.014em 0.034em),
+    repeating-linear-gradient(#0c2f24 0 0.008em, #2f7a60 0.016em 0.034em, #1b4f3e 0.044em);
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0.022em 0 0 #8fbb14) drop-shadow(-0.022em 0 0 #8fbb14) drop-shadow(0 0.022em 0 #8fbb14) drop-shadow(0 -0.022em 0 #8fbb14)
+    drop-shadow(0 0.02em 0 #55720a);
+}
 [data-look="print"] {
   --size: 1.08;
   font-family: "Film Condensed", sans-serif;
   letter-spacing: 0;
   text-transform: uppercase;
-  color: #ff5f24;
+  color: #2a3fae;
 }
 [data-look="print"] .hero-words {
-  text-shadow: 0.045em 0.035em 0 #2b46dd;
+  text-shadow:
+    -0.026em -0.012em 0 #f6bb0c,
+    0.034em 0.026em 0 #f04a72;
 }
 [data-look="build"] {
   --size: 0.94;
   font-family: "Film Serif", serif;
   letter-spacing: -0.02em;
-  color: #f6b132;
+  color: #e0492a;
 }
-[data-look="build"] .hero-words {
+/* The same edge for every colour: the letter's own, darker. */
+[data-look="build"] .hero-letter,
+[data-look="build"] .hero-dot {
+  --edge: color-mix(in oklab, currentColor 68%, #2a1408);
   text-shadow:
-    0.018em 0.014em 0 #b87708,
-    0.036em 0.028em 0 #e39a17,
-    0.054em 0.042em 0 #a86a04,
-    0.072em 0.056em 0 #d18b0f,
-    0.09em 0.07em 0 #8a5602;
+    0.014em 0.011em 0 var(--edge),
+    0.028em 0.022em 0 var(--edge),
+    0.042em 0.033em 0 var(--edge),
+    0.07em 0.08em 0.05em rgb(60 34 16 / 0.35);
 }
+[data-look="build"] .hero-letter:nth-child(4n + 2) {
+  color: #d9982f;
+}
+[data-look="build"] .hero-letter:nth-child(4n + 3) {
+  color: #cda878;
+}
+[data-look="build"] .hero-letter:nth-child(4n) {
+  color: #2f7a66;
+}
+/* Fat candy letters, half full of coral like the tubes. */
 [data-look="pour"] {
-  --size: 0.9;
-  font-family: "Film Round", sans-serif;
-  letter-spacing: 0;
+  --size: 1.02;
+  font-family: "Film Goo", "Film Round", sans-serif;
+  letter-spacing: 0.012em;
 }
 [data-look="pour"] .hero-words {
-  background: linear-gradient(#c9ffe9 18%, #6be8bb 40%, #2cbb8b 62%, #159a70 84%);
+  background: linear-gradient(#ffe3ec 30%, #ffb3cf 41%, #ff9cc4 49.5%, #ff7a6b 50.5%, #ff5548 62%, #e8394a 76%);
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 0.022em 0 #0c6e50) drop-shadow(0 0.05em 0.05em rgb(12 90 70 / 0.35));
+  -webkit-text-stroke: 0.022em #7c0f56;
+  filter: drop-shadow(0 0.035em 0 #7c0f56) drop-shadow(0 0.05em 0.05em rgb(255 79 166 / 0.45));
 }
+/* Lit steel caps on black glass, with a lime lamp underneath. */
 [data-look="machine"] {
-  --size: 0.8;
-  font-family: var(--type-sans);
-  font-weight: 800;
-  letter-spacing: -0.045em;
+  --size: 0.66;
+  font-family: "Film Panel", var(--type-sans);
+  letter-spacing: -0.02em;
   text-transform: uppercase;
 }
 [data-look="machine"] .hero-words {
-  background: linear-gradient(#c3cbd6 16%, #717c8d 42%, #2f3847 52%, #8b96a6 60%, #3b4554 86%);
+  background: linear-gradient(#5d636f 22%, #15171b 34%, #0a0b0d 52%, #2c3038 53%, #0a0b0d 78%);
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 0.012em 0 #fff) drop-shadow(0 0.02em 0 #2b3442);
+  filter: drop-shadow(0 -0.012em 0 #aab0bd) drop-shadow(0 0.045em 0 #b4e82a) drop-shadow(0 0.05em 0.09em rgb(150 210 20 / 0.6));
+}
+[data-look="machine"] .hero-dot {
+  color: #b4e82a;
 }
 
 .section-title {

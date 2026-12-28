@@ -2,15 +2,16 @@
 
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { BAND, CELL, discStrips, isOver, reachOf, type Wave } from "@/mascot/wave";
-import type { HouseStyleId } from "@/presets/styles";
+import type { Look } from "@/mascot/looks";
 
-const SPARK: Record<HouseStyleId, string> = {
-  draw: "#111822",
-  sew: "#3459e8",
-  print: "#ff6a2b",
-  build: "#f5b02e",
-  pour: "#3fcf9f",
-  machine: "#8c97a8",
+const SPARK: Record<Look, string> = {
+  fur: "#3459e8",
+  draw: "#14151c",
+  sew: "#8fbb14",
+  print: "#f6bb0c",
+  build: "#e0492a",
+  pour: "#ff5fae",
+  machine: "#c9f73a",
 };
 
 const scatter = (x: number, y: number) => {
