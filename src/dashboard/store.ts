@@ -9,7 +9,6 @@ import { findFile, keepFile } from "@/api/fileStore";
 import {
   checkStoryboard,
   createFilm,
-  engineStatus,
   listFilms,
   loadFilm,
   planStoryboard,
@@ -18,11 +17,12 @@ import {
   saveFilm,
 } from "@/api/mgsApiClient";
 import { findLinks } from "@/api/mock/words";
+import { editFilm, readRun, startRun, stopRun, studioStatus, uploadLogo } from "@/api/studioClient";
+import type { AiId, AiProvider, EngineAi, EngineData, RunView, StudioStatus } from "@/api/studioTypes";
 import {
   newId,
   PlainError,
   type Attachment,
-  type EngineStatus,
   type FileInfo,
   type Film,
   type FilmChange,
@@ -33,8 +33,9 @@ import {
   type Use,
   type Version,
 } from "@/api/types";
+import { usePreferences } from "@/ui/preferences";
 import { tap } from "@/ui/sound";
-import { isImage, isVideo, readFrames, readImage, shrinkPicture } from "@/api/videoFrames";
+import { isImage, isVideo, readColours, readFrames, readImage, shrinkPicture } from "@/api/videoFrames";
 
 export type Tab = "Preview" | "Storyboard" | "Brand";
 
@@ -47,6 +48,7 @@ interface Draft {
   text: string;
   style: StyleId;
   format: Format;
+  ai: AiId | "";
   attachments: DraftAttachment[];
 }
 
@@ -68,13 +70,18 @@ interface Studio {
   /** Why the last file or link was turned away. */
   notice: string;
   work: Work | null;
-  engine: EngineStatus | null;
+  /** Whether the engine is up and which AIs are ready. */
+  studio: StudioStatus | null;
+  /** Hand edits are on their way into the engine. */
+  syncing: boolean;
   unsaved: boolean;
   panel: { open: boolean; tab: Tab; versionId: string | null };
   /** Object URLs of finished files, by version and frame. */
   files: Record<string, string>;
 
   start: () => void;
+  refreshStudio: (fresh?: boolean) => void;
+  setLogo: (data: string) => Promise<void>;
   setDraft: (next: Partial<Draft>) => void;
   addFiles: (files: File[]) => void;
   addLink: (link: string) => void;
@@ -86,7 +93,8 @@ interface Studio {
   send: () => void;
   stop: () => void;
   retry: (kind: "plan" | "render") => void;
-  render: () => void;
+  /** `true` renders a quick draft without motion blur; engine films only. */
+  render: (draft?: unknown) => void;
   edit: (change: (board: Storyboard) => Storyboard) => void;
   restore: (versionId: string) => void;
   setPanel: (next: Partial<Studio["panel"]>) => void;
@@ -94,6 +102,14 @@ interface Studio {
 
 export const framesOf = (format: Format): Frame[] => (format === "both" ? ["16:9", "9:16"] : [format]);
 export const fileKey = (versionId: string, frame: Frame) => `${versionId}:${frame}`;
+
+/** Without a choice, the free local model if it is on, then a signed-in plan, then an API key. */
+const ORDER: EngineAi[] = ["qwen", "chatgpt", "claude", "api"];
+
+export function chosenAi(draft: AiId | "", studio: StudioStatus | null): AiId | "" {
+  if (draft) return draft;
+  return ORDER.find((id) => studio?.providers.some((p) => p.id === id && p.ready)) ?? "";
+}
 
 const isWide = () => window.matchMedia("(min-width: 1024px)").matches;
 
@@ -119,7 +135,23 @@ async function atLeast<T>(ms: number, signal: AbortSignal, act: Promise<T>): Pro
   return result;
 }
 
-const emptyDraft = (style: StyleId, format: Format): Draft => ({ text: "", style, format, attachments: [] });
+const emptyDraft = (style: StyleId, format: Format, ai: AiId | ""): Draft => ({ text: "", style, format, ai, attachments: [] });
+
+/** Asks about a run until it finishes. A few failed asks are forgiven: the work carries on in the server. */
+async function follow(id: string, signal: AbortSignal, seen: (view: RunView) => void): Promise<RunView> {
+  let misses = 0;
+  for (;;) {
+    await pause(1200, signal);
+    try {
+      const view = await readRun(id);
+      misses = 0;
+      seen(view);
+      if (view.state !== "running") return view;
+    } catch (error) {
+      if (signal.aborted || ++misses > 8) throw error;
+    }
+  }
+}
 
 const plainAttachment = ({ id, kind, use, name, link, note, pictures }: DraftAttachment): Attachment => ({
   id,
@@ -210,8 +242,76 @@ export const useStudio = create<Studio>()((set, get) => {
         show();
       },
       drop: () => set((s) => ({ messages: s.messages.filter((m) => m.id !== message.id) })),
+      /** Engine runs report all their steps at once. */
+      set(next: Step[]) {
+        steps = next.slice(-60).map((s) => ({ ...s, label: s.label.slice(0, 120) }));
+        show();
+      },
       message: (): Message => ({ ...message, body: { type: "progress", steps } }),
     };
+  };
+
+  /** Follows one engine run, showing its steps in the thread. Stopping the screen stops the run. */
+  const engineRun = async (
+    request: Parameters<typeof startRun>[0],
+    signal: AbortSignal,
+    lines: ReturnType<typeof progress>,
+  ): Promise<RunView> => {
+    const started = await startRun(request);
+    const stop = () => void stopRun(started.id).catch(() => {});
+    signal.addEventListener("abort", stop);
+    try {
+      const view = await follow(started.id, signal, (v) => {
+        lines.set(v.steps);
+        const now = v.steps.findLast((s) => s.state === "working")?.label ?? v.steps.at(-1)?.label;
+        set((s) => ({ work: s.work && { ...s.work, label: [now, v.detail].filter(Boolean).join(": ") || s.work.label, percent: v.percent } }));
+      });
+      if (view.state === "stopped") throw new DOMException("Stopped", "AbortError");
+      if (view.state === "failed") {
+        lines.set(view.steps);
+        throw new PlainError(view.error ?? "The engine run failed.");
+      }
+      return view;
+    } finally {
+      signal.removeEventListener("abort", stop);
+    }
+  };
+
+  /* Hand edits to engine films go into the engine a moment after the last keystroke, and their pictures are redrawn. */
+  let syncTimer = 0;
+  let syncTurn = 0;
+  let syncRunning: Promise<void> = Promise.resolve();
+  const syncNow = () => {
+    window.clearTimeout(syncTimer);
+    syncTimer = 0;
+    const latest = get().versions.at(-1);
+    const engine = latest?.board.engine;
+    if (!latest || !engine) return syncRunning;
+    const turn = ++syncTurn;
+    set({ syncing: true });
+    syncRunning = syncRunning.then(async () => {
+      try {
+        const next = await editFilm(get().versions.find((v) => v.id === latest.id)?.board.engine ?? engine, latest.board);
+        applyEngine(latest.id, next);
+      } catch (error) {
+        set({ notice: reasonOf(error, "That edit could not be saved to the engine.") });
+      } finally {
+        if (turn === syncTurn) set({ syncing: false });
+      }
+    });
+    return syncRunning;
+  };
+  const scheduleSync = () => {
+    window.clearTimeout(syncTimer);
+    syncTimer = window.setTimeout(() => void syncNow(), 900);
+  };
+  /** Keeps whatever is being typed, and takes the engine's new files and pictures. */
+  const applyEngine = (versionId: string, engine: EngineData) => {
+    const version = get().versions.find((v) => v.id === versionId);
+    if (!version) return;
+    const next = { ...version, board: { ...version.board, engine } };
+    set((s) => ({ versions: s.versions.map((v) => (v.id === versionId ? next : v)) }));
+    keep({ versions: [next] });
   };
 
   /** A format asked for in words changes the film and the control in the composer. */
@@ -239,9 +339,80 @@ export const useStudio = create<Studio>()((set, get) => {
     running?.abort();
     running = null;
     saveEdit();
+    if (syncTimer) void syncNow();
+  };
+
+  /** Planning and changes made by the engine, with the AI the person chose. */
+  const livePlan = async (latest: string, sent: Attachment[], ai: EngineAi) => {
+    const controller = new AbortController();
+    running = controller;
+    const { signal } = controller;
+    const film = get().film!;
+    const before = get().versions.at(-1);
+    const previous = before?.board.engine;
+    // Until there is an engine film, every message so far is part of the brief.
+    const text = previous ? latest : get().messages.flatMap((m) => (m.body.type === "you" ? [m.body.text] : [])).join("\n");
+    const attachments = previous ? sent : get().attachments;
+    set({ work: { kind: "plan", label: "Starting", percent: null } });
+    const lines = progress(["Starting"]);
+    try {
+      if (previous) await syncNow();
+      const palette = await readColours(attachments.filter((a) => a.use === "look").flatMap((a) => a.pictures));
+      const view = await engineRun(
+        {
+          kind: "plan",
+          filmId: film.id,
+          ai,
+          text: text.slice(0, 12_000),
+          style: film.style,
+          format: film.format,
+          attachments,
+          palette,
+          previous: previous && get().versions.at(-1)?.board.engine,
+        },
+        signal,
+        lines,
+      );
+      const result = view.result ?? {};
+      if (result.ask || !result.board) {
+        lines.drop();
+        keep({ messages: say({ type: "say", text: result.ask ?? "The engine sent no storyboard. Try again." }) });
+        return;
+      }
+      if (!previous && result.name) {
+        touch({ name: result.name });
+        keep({ name: result.name });
+      }
+      const version = addVersion(result.board, (previous ? text.trim() || "New pictures" : "First storyboard").slice(0, 200));
+      const told = say({ type: "say", text: (result.reply ?? "Here is the storyboard.").slice(0, 4000) }, { type: "storyboard", versionId: version.id });
+      tap("done");
+      keep({ messages: [lines.message(), ...told], versions: [version] });
+      touch({});
+      if (isWide()) set({ panel: { open: true, tab: "Preview", versionId: null } });
+    } catch (error) {
+      if (get().film?.id !== film.id) return;
+      if (signal.aborted) {
+        lines.drop();
+        keep({ messages: say({ type: "say", text: "Stopped. Nothing changed." }) });
+      } else {
+        const told = say({ type: "failed", text: reasonOf(error, "Planning stopped unexpectedly.").slice(0, 1000), retry: "plan" });
+        keep({ messages: [lines.message(), ...told] });
+      }
+    } finally {
+      if (running === controller) {
+        running = null;
+        set({ work: null });
+      }
+    }
   };
 
   const plan = async (latest: string, sent: Attachment[]) => {
+    const ai = chosenAi(get().draft.ai, get().studio);
+    if (ai && ai !== "demo") return livePlan(latest, sent, ai);
+    if (get().versions.at(-1)?.board.engine) {
+      keep({ messages: say({ type: "say", text: "Chumps Motion made this film, so the Demo can't change it. Pick an AI, then send again." }) });
+      return;
+    }
     const controller = new AbortController();
     running = controller;
     const { signal } = controller;
@@ -354,10 +525,11 @@ export const useStudio = create<Studio>()((set, get) => {
     messages: [],
     versions: [],
     attachments: [],
-    draft: emptyDraft("custom", "16:9"),
+    draft: emptyDraft("custom", "16:9", ""),
     notice: "",
     work: null,
-    engine: null,
+    studio: null,
+    syncing: false,
     unsaved: false,
     panel: { open: false, tab: "Preview", versionId: null },
     files: {},
@@ -368,10 +540,29 @@ export const useStudio = create<Studio>()((set, get) => {
         (films) => set((s) => ({ filmsState: "ready", films: [...s.films.filter((f) => !films.some((g) => g.id === f.id)), ...films] })),
         () => set({ filmsState: "failed" }),
       );
-      engineStatus().then(
-        (engine) => set({ engine }),
-        () => set({ engine: { mode: "demo", engine: "missing", planner: false } }),
+      get().refreshStudio();
+    },
+
+    refreshStudio(fresh = false) {
+      studioStatus(fresh).then(
+        (studio) => set({ studio }),
+        () => set({ studio: { engine: false, providers: [] } }),
       );
+    },
+
+    async setLogo(data) {
+      const latest = get().versions.at(-1);
+      if (!latest?.board.engine || get().work) return;
+      set({ syncing: true });
+      try {
+        await syncNow();
+        const engine = await uploadLogo(get().versions.at(-1)!.board.engine!, data);
+        applyEngine(latest.id, engine);
+      } catch (error) {
+        set({ notice: reasonOf(error, "That logo could not be used.") });
+      } finally {
+        set({ syncing: false });
+      }
     },
 
     setDraft: (next) => set((s) => ({ draft: { ...s.draft, ...next } })),
@@ -460,13 +651,17 @@ export const useStudio = create<Studio>()((set, get) => {
           versions: record.versions,
           attachments: record.attachments,
           opening: "no",
-          draft: emptyDraft(record.film.style, record.film.format),
+          draft: emptyDraft(record.film.style, record.film.format, s.draft.ai),
           panel: { ...s.panel, open: record.versions.length > 0 && isWide() },
         }));
         for (const message of record.messages) {
           if (message.body.type !== "film") continue;
           const { versionId } = message.body;
-          for (const { frame } of message.body.files) {
+          for (const { frame, url } of message.body.files) {
+            if (url) {
+              set((s) => ({ files: { ...s.files, [fileKey(versionId, frame)]: url } }));
+              continue;
+            }
             const blob = await findFile(fileKey(versionId, frame));
             if (blob && get().film?.id === id) {
               set((s) => ({ files: { ...s.files, [fileKey(versionId, frame)]: URL.createObjectURL(blob) } }));
@@ -482,7 +677,7 @@ export const useStudio = create<Studio>()((set, get) => {
     clear() {
       if (!get().film && get().opening === "no") return;
       leave();
-      const { style, format } = get().draft;
+      const { style, format, ai } = get().draft;
       set({
         film: null,
         work: null,
@@ -491,15 +686,32 @@ export const useStudio = create<Studio>()((set, get) => {
         versions: [],
         attachments: [],
         notice: "",
-        draft: emptyDraft(style, format),
+        draft: emptyDraft(style, format, ai),
         panel: { open: false, tab: "Preview", versionId: null },
       });
     },
 
     send() {
-      const { draft, work } = get();
+      const { draft, work, studio } = get();
       const text = draft.text.trim();
       if (work || draft.attachments.some((a) => a.state === "reading")) return;
+      // Say what is missing before the message leaves the box.
+      const ai = chosenAi(draft.ai, studio);
+      const provider: AiProvider | undefined = studio?.providers.find((p) => p.id === ai);
+      if (ai !== "demo") {
+        const problem = !studio?.engine
+          ? "Chumps Motion is not running. Start it with npm run local, or pick Demo under AI."
+          : !ai
+            ? "No AI is ready yet. Open the AI button to see what each one needs, or pick Demo."
+            : provider && !provider.ready
+              ? `${provider.name}: ${provider.note}`
+              : "";
+        if (problem) {
+          set({ notice: problem });
+          get().refreshStudio(true);
+          return;
+        }
+      }
       for (const link of findLinks(text)) get().addLink(link);
       const added = get()
         .draft.attachments.filter((a) => a.state === "ready")
@@ -544,7 +756,7 @@ export const useStudio = create<Studio>()((set, get) => {
       void plan(last.text, get().attachments.filter((a) => last.attachmentIds.includes(a.id)));
     },
 
-    render() {
+    render(draft) {
       const { film, work, versions, attachments } = get();
       const version = versions.at(-1);
       if (!film || work || !version) return;
@@ -553,7 +765,48 @@ export const useStudio = create<Studio>()((set, get) => {
       const { signal } = controller;
       const frames = framesOf(film.format);
       set({ work: { kind: "render", label: "Rendering", percent: 0 } });
-      const lines = progress(frames.map((frame) => (frames.length > 1 ? `Rendering ${frame}` : "Rendering")));
+      const engine = version.board.engine;
+      const lines = progress(engine ? ["Rendering"] : frames.map((frame) => (frames.length > 1 ? `Rendering ${frame}` : "Rendering")));
+
+      if (engine) {
+        void (async () => {
+          try {
+            await syncNow();
+            const view = await engineRun(
+              { kind: "render", filmId: film.id, format: film.format, draft: draft === true, engine: get().versions.at(-1)!.board.engine! },
+              signal,
+              lines,
+            );
+            const files: FileInfo[] = view.result?.files ?? [];
+            const current = get().versions.find((v) => v.id === version.id)!;
+            const done = { ...current, rendered: true };
+            set((s) => ({
+              versions: s.versions.map((v) => (v.id === version.id ? done : v)),
+              files: { ...s.files, ...Object.fromEntries(files.map((f) => [fileKey(version.id, f.frame), f.url!])) },
+            }));
+            const told = say({ type: "film", versionId: version.id, files });
+            tap("done");
+            keep({ messages: [lines.message(), ...told], versions: [done] });
+            touch({});
+            if (isWide()) set({ panel: { open: true, tab: "Preview", versionId: null } });
+          } catch (error) {
+            if (get().film?.id !== film.id) return;
+            if (signal.aborted) {
+              lines.drop();
+              keep({ messages: say({ type: "say", text: "Stopped. The storyboard is still here, so you can render again." }) });
+            } else {
+              const told = say({ type: "failed", text: reasonOf(error, "Rendering stopped unexpectedly.").slice(0, 1000), retry: "render" });
+              keep({ messages: [lines.message(), ...told] });
+            }
+          } finally {
+            if (running === controller) {
+              running = null;
+              set({ work: null });
+            }
+          }
+        })();
+        return;
+      }
 
       void (async () => {
         try {
@@ -617,12 +870,14 @@ export const useStudio = create<Studio>()((set, get) => {
       if (latest.rendered) {
         const version = addVersion(board, "Edited by hand");
         keep({ versions: [version] });
+        if (board.engine) scheduleSync();
         return;
       }
       const next = { ...latest, board };
       set((s) => ({ versions: s.versions.map((v) => (v.id === latest.id ? next : v)) }));
       window.clearTimeout(editTimer);
       editTimer = window.setTimeout(saveEdit, 500);
+      if (board.engine) scheduleSync();
     },
 
     restore(versionId) {

@@ -2,6 +2,7 @@
 
 import { useRef, useState, type Ref } from "react";
 import { findLinks } from "@/api/mock/words";
+import type { AiId, AiProvider } from "@/api/studioTypes";
 import type { Use } from "@/api/types";
 import type { Format, StyleId } from "@/presets/styles";
 import { Button, PixelButton } from "@/ui/Button";
@@ -11,6 +12,7 @@ import { Keycap } from "@/ui/Keycap";
 import { Popover } from "@/ui/Popover";
 import { Segmented } from "@/ui/Segmented";
 import { TracingLine } from "@/ui/TracingLine";
+import { AiPicker } from "./AiPicker";
 import { Attachments } from "./Attachments";
 import type { DraftAttachment } from "./store";
 import { StylePicker } from "./StylePicker";
@@ -44,6 +46,10 @@ interface ComposerProps {
   /** For the example on the landing page: everything is set, and only Send can be pressed. */
   sendOnly?: boolean;
   inputRef?: Ref<HTMLTextAreaElement>;
+  /** Who plans the film. Left out on the landing page. */
+  ai?: AiId | "";
+  providers?: AiProvider[];
+  onAi?: (ai: AiId) => void;
 }
 
 const ITEM = "flex min-h-11 w-full items-center gap-3 px-3 text-left font-medium";
@@ -163,6 +169,9 @@ export function Composer({
   hint,
   sendOnly,
   inputRef,
+  ai = "",
+  providers = [],
+  onAi,
 }: ComposerProps) {
   const reading = attachments.some((a) => a.state === "reading");
   const ready = Boolean(text.trim()) || attachments.some((a) => a.state === "ready");
@@ -207,6 +216,7 @@ export function Composer({
             <AddMenu onFiles={onFiles} onLink={onLink} />
             <StylePicker value={style} onChange={onStyle} />
             <Segmented label="Format" options={FORMATS} value={format} onChange={onFormat} />
+            {onAi && <AiPicker value={ai} providers={providers} onChange={onAi} />}
           </div>
           <div className="ml-auto">
             {working ? (

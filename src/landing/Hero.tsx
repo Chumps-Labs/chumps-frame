@@ -65,7 +65,7 @@ export function Hero() {
 
       {look.wave && <HeroWave wave={look.wave} hero={hero} onDone={settle} />}
 
-      <Dialog open={film} onClose={() => setFilm(false)} title="Chumps Motion Lab" className="max-w-[1040px]">
+      <Dialog open={film} onClose={() => setFilm(false)} title="Chumps Frame" className="max-w-[1040px]">
         <VideoPlayer clip={INTRO} autoPlay />
       </Dialog>
     </section>

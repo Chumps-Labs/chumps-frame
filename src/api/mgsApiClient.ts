@@ -5,13 +5,12 @@ import { lookNotes, readLook } from "./mock/look";
 import { fitLength, planFilm, type Plan } from "./mock/planner";
 import { CAN_DO, reviseFilm, type Revision } from "./mock/revise";
 import { filmSeconds } from "@/film/timing";
-import { newId, PlainError, type Attachment, type EngineStatus, type Film, type FilmChange, type FilmRecord, type SiteFacts } from "./types";
+import { newId, PlainError, type Attachment, type Film, type FilmChange, type FilmRecord, type SiteFacts } from "./types";
 import { readColours } from "./videoFrames";
 
 /**
- * The one door to everything outside the page. Films are saved through this
- * app's own API. Planning and checking run in demo mode in the browser until
- * the engine's shapes are filled in (see adapters.ts).
+ * Films are saved through this app's own API. The planning and checking here are
+ * the built-in Demo; films made by Chumps Motion go through studioClient.ts.
  */
 
 const KEY = "chumps-visitor";
@@ -48,7 +47,6 @@ async function call<T>(path: string, init: { method?: string; body?: unknown; si
   return data;
 }
 
-export const engineStatus = () => call<EngineStatus>("/api/engine");
 export const listFilms = async () => (await call<{ films: Film[] }>("/api/films")).films;
 export const loadFilm = (id: string) => call<FilmRecord>(`/api/films/${id}`);
 export const createFilm = ({ id, name, style, format }: Film) =>

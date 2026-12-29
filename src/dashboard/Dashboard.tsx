@@ -13,7 +13,7 @@ import { PreviewPanel } from "./PreviewPanel";
 import { Settings } from "./Settings";
 import { Sidebar } from "./Sidebar";
 import { StatusBar } from "./StatusBar";
-import { useStudio } from "./store";
+import { chosenAi, useStudio } from "./store";
 import { Thread } from "./Thread";
 
 const isTyping = (target: EventTarget | null) =>
@@ -37,15 +37,19 @@ export function Dashboard() {
   const messages = useStudio((s) => s.messages.length);
   const versions = useStudio((s) => s.versions.length);
   const panelOpen = useStudio((s) => s.panel.open);
+  const status = useStudio((s) => s.studio);
   const studio = useStudio.getState();
 
   useEffect(() => {
-    const { start, setDraft } = useStudio.getState();
+    const { start, setDraft, refreshStudio } = useStudio.getState();
     start();
     // The style picked on the landing page wins over the saved default.
     const chosen = new URLSearchParams(window.location.search).get("style");
     const saved = usePreferences.getState();
-    setDraft({ style: isStyleId(chosen) ? chosen : saved.style, format: saved.format });
+    setDraft({ style: isStyleId(chosen) ? chosen : saved.style, format: saved.format, ai: saved.ai });
+    // The engine or a model may be started after the page is opened.
+    const again = window.setInterval(() => refreshStudio(), 15_000);
+    return () => window.clearInterval(again);
   }, []);
 
   useEffect(() => {
@@ -104,6 +108,12 @@ export function Dashboard() {
       onStop={studio.stop}
       following={versions > 0}
       hint={!film}
+      ai={chosenAi(draft.ai, status)}
+      providers={status?.providers}
+      onAi={(ai) => {
+        studio.setDraft({ ai });
+        usePreferences.getState().set({ ai });
+      }}
     />
   );
 

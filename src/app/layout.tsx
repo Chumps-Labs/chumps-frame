@@ -4,7 +4,7 @@ import { LOADER_SCRIPT } from "@/landing/loaderScript";
 import { Feedback } from "@/ui/Feedback";
 import "./globals.css";
 
-const TITLE = "Chumps Motion Lab";
+const TITLE = "Chumps Frame";
 const DESCRIPTION =
   "Launch films in any style you can name. Directed motion graphics, kinetic typography, 2D and 3D, and sound designed around your story.";
 
@@ -45,3 +45,4 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     </html>
   );
 }
+

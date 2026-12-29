@@ -12,6 +12,16 @@ import { Popover } from "@/ui/Popover";
 
 type Edit = (change: (board: Storyboard) => Storyboard) => void;
 
+/** Engine shots allow a set number of lines of a set length. */
+const fit = (value: string, limit: Shot["limit"]) =>
+  limit
+    ? value
+        .split("\n")
+        .slice(0, limit[1])
+        .map((line) => line.slice(0, limit[0]))
+        .join("\n")
+    : value.slice(0, 300);
+
 interface ShotListProps {
   board: Storyboard;
   assets: FilmAssets | null;
@@ -82,16 +92,22 @@ export function ShotList({ board, assets, onEdit, onPick }: ShotListProps) {
             </button>
 
             <div className="min-w-0">
+              {shot.label && (
+                <p className="px-2 text-[15px] text-ink-2">
+                  {i + 1}. {shot.label}
+                </p>
+              )}
               {shot.kind !== "points" || shot.text ? (
                 <GrowingText
                   value={shot.text}
-                  readOnly={!onEdit}
+                  readOnly={!onEdit || shot.locked}
                   aria-label={`Words in shot ${i + 1}`}
                   placeholder={shot.kind === "screen" ? "No words on this shot" : "Words on screen"}
-                  onChange={(event) => change(i, { text: event.target.value.slice(0, 300) })}
+                  onChange={(event) => change(i, { text: fit(event.target.value, shot.limit) })}
                   className={`${FIELD} text-[17px] font-medium`}
                 />
               ) : null}
+              {shot.locked && <p className="px-2 text-[15px] text-ink-2">Drawn scene. To change it, ask: “shot {i + 1}: …”</p>}
               {shot.points && (
                 <GrowingText
                   value={shot.points.join("\n")}
@@ -115,7 +131,7 @@ export function ShotList({ board, assets, onEdit, onPick }: ShotListProps) {
               )}
             </div>
 
-            <div className="col-start-2 flex items-center gap-1 self-start pl-1 @lg:col-start-3 @lg:pl-0">
+            <div className="col-start-2 flex flex-wrap items-center gap-1 self-start pl-1 @lg:col-start-3 @lg:pl-0">
               <LengthControl board={board} shot={shot} number={i + 1} onEdit={onEdit && ((next) => change(i, next))} />
               {onEdit && (
                 <Popover
@@ -147,7 +163,7 @@ export function ShotList({ board, assets, onEdit, onPick }: ShotListProps) {
                         <Trash className="icon" aria-hidden />
                         Remove
                       </PixelButton>
-                      {shot.kind === "title" && (
+                      {shot.kind === "title" && !board.engine && (
                         <label className="mt-1 grid gap-1 px-2 pt-1 pb-2 text-base">
                           Picture
                           <select
@@ -174,6 +190,7 @@ export function ShotList({ board, assets, onEdit, onPick }: ShotListProps) {
       </ol>
       {onEdit && (
         <div className="border-t border-line px-4 py-2">
+          {board.engine && <p className="px-2 pt-1 text-[15px] text-ink-2">Put *stars* around words to give them weight.</p>}
           <PixelButton
             data-tap="snap"
             className="inline-flex min-h-10 items-center gap-2 px-2 font-medium"
@@ -181,7 +198,7 @@ export function ShotList({ board, assets, onEdit, onPick }: ShotListProps) {
               onEdit((b) => {
                 const at = b.shots.at(-1)?.kind === "end" ? b.shots.length - 1 : b.shots.length;
                 const shots = [...b.shots];
-                shots.splice(at, 0, { id: newId(), kind: "title", text: "New line", beats: 4 });
+                shots.splice(at, 0, { id: newId(), kind: "title", text: "New line", beats: 4, ...(b.engine && { label: "Big words", limit: [40, 3] }) });
                 return { ...b, shots };
               })
             }

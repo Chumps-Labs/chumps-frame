@@ -13,6 +13,8 @@ import { Check, ChevronDown, Close } from "@/ui/icons";
 import { Popover } from "@/ui/Popover";
 import { Tabs } from "@/ui/Tabs";
 import { BrandFields } from "./BrandFields";
+import { EngineBrand } from "./EngineBrand";
+import { EnginePreview } from "./EnginePreview";
 import { ShotList } from "./ShotList";
 import { framesOf, useStudio, type Tab } from "./store";
 import { Downloads, usePictures } from "./Thread";
@@ -95,7 +97,7 @@ function PreviewTab({ version, files }: { version: Version; files: FileInfo[] })
         ) : (
           <div className="flex flex-wrap items-center gap-3">
             <p className="text-base text-ink-2">This is a live preview. Render the film to download it.</p>
-            <Button variant="secondary" size="m" data-tap="shutter" disabled={Boolean(work)} onClick={render}>
+            <Button variant="secondary" size="m" data-tap="shutter" disabled={Boolean(work)} onClick={() => render()}>
               Render the film
             </Button>
           </div>
@@ -108,6 +110,7 @@ function PreviewTab({ version, files }: { version: Version; files: FileInfo[] })
 function BrandTab({ version, locked }: { version: Version; locked: boolean }) {
   const attachments = useStudio((s) => s.attachments);
   const screens = attachments.filter((a) => a.use === "product").flatMap((a) => a.pictures);
+  if (version.board.engine) return <EngineBrand version={version} locked={locked} />;
   return <BrandFields board={version.board} screens={screens} locked={locked} onEdit={useStudio.getState().edit} />;
 }
 
@@ -140,7 +143,8 @@ export function PreviewPanel() {
   return (
     <aside
       aria-label="Film"
-      className="fixed inset-0 z-40 flex flex-col bg-surface lg:static lg:z-auto lg:w-[46%] lg:max-w-[820px] lg:border-l lg:border-line"
+      // On a laptop screen the panel takes less, so the chat and storyboard are not squeezed.
+      className="fixed inset-0 z-40 flex flex-col bg-surface lg:static lg:z-auto lg:w-[40%] lg:max-w-[820px] lg:border-l lg:border-line xl:w-[46%]"
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 pt-3">
         <Tabs id="film" label="Film" tabs={TABS} value={panel.tab} onChange={(tab) => setPanel({ tab })} />
@@ -167,7 +171,12 @@ export function PreviewPanel() {
         aria-labelledby={`film-tab-${panel.tab}`}
         className="scroll-thin min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-8"
       >
-        {panel.tab === "Preview" && <PreviewTab key={version.id} version={version} files={done?.type === "film" ? done.files : []} />}
+        {panel.tab === "Preview" &&
+          (version.board.engine ? (
+            <EnginePreview key={version.id} version={version} files={done?.type === "film" ? done.files : []} />
+          ) : (
+            <PreviewTab key={version.id} version={version} files={done?.type === "film" ? done.files : []} />
+          ))}
         {panel.tab === "Storyboard" && (
           <StoryboardTab
             version={version}

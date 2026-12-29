@@ -90,9 +90,16 @@ function StoryboardBlock({ version, current }: { version: Version; current: bool
         {version.rendered ? (
           <p className="text-base text-ink-2">This version is rendered. Change any line to start a new one.</p>
         ) : (
-          <Button data-tap="shutter" onClick={render} disabled={Boolean(work) || !version.board.shots.length}>
-            Render the film
-          </Button>
+          <>
+            <Button data-tap="shutter" onClick={() => render()} disabled={Boolean(work) || !version.board.shots.length}>
+              Render the film
+            </Button>
+            {version.board.engine && (
+              <Button variant="quiet" size="m" onClick={() => render(true)} disabled={Boolean(work)}>
+                Quick draft
+              </Button>
+            )}
+          </>
         )}
       </div>
     </Card>

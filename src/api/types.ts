@@ -40,6 +40,8 @@ export interface FileInfo {
   frame: Frame;
   extension: "mp4" | "webm";
   bytes: number;
+  /** Where the engine's file is served from. Browser-made files live in this browser instead. */
+  url?: string;
 }
 
 export type MessageBody =
@@ -92,12 +94,6 @@ export interface SiteFacts {
   colour?: string;
   /** The page's own share image, as a data URL. */
   picture?: string;
-}
-
-export interface EngineStatus {
-  mode: "demo" | "live";
-  engine: "found" | "missing";
-  planner: boolean;
 }
 
 /** An error whose message can be shown to the person as it is. */

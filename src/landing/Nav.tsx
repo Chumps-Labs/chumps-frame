@@ -15,7 +15,7 @@ export function Nav() {
         <span className="nav-mark flex-none">
           <AppIcon size={42} />
         </span>
-        Chumps Motion Lab
+        Chumps Frame
       </Link>
       <nav aria-label="Main" className="ml-auto hidden items-center gap-8 pr-4 lg:flex">
         {LINKS.map((link) => (
@@ -54,3 +54,4 @@ export function Nav() {
     </header>
   );
 }
+

@@ -1,12 +1,12 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Button } from "@/ui/Button";
 import { Dialog } from "@/ui/Dialog";
 import { Keycap } from "@/ui/Keycap";
 import { usePreferences } from "@/ui/preferences";
 import { Segmented } from "@/ui/Segmented";
 import { tap } from "@/ui/sound";
+import { AiSettings } from "./AiSettings";
 import { FORMATS } from "./Composer";
 import { useStudio } from "./store";
 import { StyleGrid } from "./StylePicker";
@@ -30,9 +30,8 @@ const KEYS: { keys: [string, string][]; does: string }[] = [
 
 export function Settings({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { sound, taps, style, format, set } = usePreferences();
-  const engine = useStudio((s) => s.engine);
   const film = useStudio((s) => s.film);
-  const { setDraft, start } = useStudio.getState();
+  const { setDraft } = useStudio.getState();
 
   return (
     <Dialog open={open} onClose={onClose} title="Settings" className="max-w-[560px]">
@@ -100,23 +99,9 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
           ))}
         </dl>
       </Group>
-      <Group title="Connection">
-        <p className="text-base">
-          {engine?.mode === "live"
-            ? "Live. Films are made by the motion engine."
-            : engine?.engine === "found"
-              ? "The motion engine is running, but this app has not been taught how to talk to it yet. Films are planned and rendered in this browser."
-              : "Demo. The motion engine is not running, so films are planned and rendered in this browser."}
-        </p>
-        <p className="text-base text-ink-2">
-          {engine?.planner ? "The planning model is running." : "The planning model is not running."} Your films are saved under a
-          random id kept in this browser. There is no sign-in yet.
-        </p>
-        <div>
-          <Button variant="secondary" size="m" onClick={start}>
-            Check again
-          </Button>
-        </div>
+      <Group title="AI">
+        <AiSettings />
+        <p className="text-base text-ink-2">Your films are saved on this computer, under a random id kept in this browser. There is no sign-in yet.</p>
       </Group>
     </Dialog>
   );

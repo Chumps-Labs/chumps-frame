@@ -29,7 +29,7 @@ export function Sidebar({ onHide, onSettings, onChoose }: SidebarProps) {
       <div className="flex items-center gap-1 pt-3 pr-2 pb-3 pl-4">
         <Link href="/" className="flex min-w-0 items-center gap-2 rounded-lg text-base leading-tight font-semibold tracking-[-0.025em]">
           <AppIcon size={30} working={working} />
-          Chumps Motion Lab
+          Chumps Frame
         </Link>
         <IconButton label="Hide sidebar" onClick={onHide} className="ml-auto">
           <Layout className="icon" aria-hidden />

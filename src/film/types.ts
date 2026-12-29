@@ -1,3 +1,4 @@
+import type { EngineData } from "@/api/studioTypes";
 import type { HouseStyleId, StyleId } from "@/presets/styles";
 
 export type Frame = "16:9" | "9:16";
@@ -51,6 +52,12 @@ export interface Shot {
   beats: number;
   /** Only the brand film changes style between shots. */
   style?: HouseStyleId;
+  /** Engine films only: what kind of shot it is, in words. */
+  label?: string;
+  /** Engine films only: characters per line and number of lines. */
+  limit?: [number, number];
+  /** The words are part of a drawn scene and are changed by asking. */
+  locked?: boolean;
 }
 
 export interface Storyboard {
@@ -64,4 +71,6 @@ export interface Storyboard {
   /** Style notes, kept as direction.md. */
   notes: string;
   shots: Shot[];
+  /** Set when Chumps Motion made this version; its video and pictures are the real thing. */
+  engine?: EngineData;
 }

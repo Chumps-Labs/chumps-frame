@@ -1,0 +1,15 @@
+import { providers } from "@/server/studio/ai";
+import { engineUp } from "@/server/studio/engine";
+import { localOnly } from "@/server/studio/local";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/** Is the engine running, and which AIs can plan a film right now? */
+export async function GET(request: Request) {
+  const refused = localOnly(request);
+  if (refused) return refused;
+  const fresh = new URL(request.url).searchParams.has("fresh");
+  const [engine, list] = await Promise.all([engineUp(), providers(fresh)]);
+  return Response.json({ engine, providers: list }, { headers: { "cache-control": "no-store" } });
+}

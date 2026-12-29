@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import type { AiId } from "@/api/studioTypes";
 import type { Format, StyleId } from "@/presets/styles";
 
 interface Preferences {
@@ -12,7 +13,9 @@ interface Preferences {
   taps: boolean;
   style: StyleId;
   format: Format;
-  set: (next: Partial<Pick<Preferences, "sound" | "taps" | "style" | "format">>) => void;
+  /** Who plans films. Empty until chosen; then the first ready one is used. */
+  ai: AiId | "";
+  set: (next: Partial<Pick<Preferences, "sound" | "taps" | "style" | "format" | "ai">>) => void;
 }
 
 export const usePreferences = create<Preferences>()(
@@ -22,12 +25,13 @@ export const usePreferences = create<Preferences>()(
       taps: true,
       style: "custom",
       format: "16:9",
+      ai: "",
       set: (next) => set(next),
     }),
     {
       name: "chumps-preferences",
       skipHydration: true,
-      partialize: ({ sound, taps, style, format }) => ({ sound, taps, style, format }),
+      partialize: ({ sound, taps, style, format, ai }) => ({ sound, taps, style, format, ai }),
     },
   ),
 );

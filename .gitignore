@@ -40,3 +40,6 @@ docs/
 # Original videos. The site uses the compressed copies in public/video.
 /*.mp4
 /*.mov
+
+# Local engine runs, previews and logs
+.local/
