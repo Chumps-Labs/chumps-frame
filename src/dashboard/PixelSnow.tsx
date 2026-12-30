@@ -12,6 +12,8 @@ const FILL_SECONDS = 110;
 const DRIFT = 0.17;
 /** What is left of the snowfall once the drift is full grown. */
 const CALM = 0.16;
+/** While a film is being made it never calms down further than this. */
+const BUSY = 0.6;
 /** Squares swept in one frame that count as a full stroke. */
 const STROKE = 130;
 const FRAME_MS = 1000 / 30;
@@ -52,12 +54,16 @@ interface Crumb {
 
 /**
  * Tiny squares drift down and pile up behind the page. The drift grows ever slower: near its full
- * height it settles under the new snow, so it keeps snowing and never gets deeper. The pointer
- * sweeps the squares away: what it touches crumbles, and what was resting on that slides down. One canvas pixel is one square, so
+ * height it settles under the new snow, so it keeps snowing and never gets deeper. It snows harder while
+ * `busy`. The pointer sweeps the squares away: what it touches crumbles, and what was resting on that slides down. One canvas pixel is one square, so
  * the browser does the scaling and a frame is a single small image.
  */
-export function PixelSnow() {
+export function PixelSnow({ busy = false }: { busy?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const hurry = useRef(busy);
+  useEffect(() => {
+    hurry.current = busy;
+  }, [busy]);
 
   useEffect(() => {
     const canvas = ref.current;
@@ -234,7 +240,7 @@ export function PixelSnow() {
       fall();
       crumble();
 
-      owed += ((goal * seconds) / FILL_SECONDS) * (1 - (1 - CALM) * smooth(0.25, 0.95, settled / goal));
+      owed += ((goal * seconds) / FILL_SECONDS) * (1 - (1 - (hurry.current ? BUSY : CALM)) * smooth(0.25, 0.95, settled / goal));
       for (; owed >= 1; owed--) {
         const x = (Math.random() * cols) | 0;
         if (!rest[x]) flakes.push({ x, y: -1 - Math.random() * 3, speed: 0.5 + Math.random() * 0.8, colour: anyColour() });
