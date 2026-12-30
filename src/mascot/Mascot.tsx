@@ -25,8 +25,8 @@ const headingFont = (id: Look) => document.fonts.load(`40px "${HEADING_FACE[id]}
 /** Two taps this close in time and place change the style. */
 const DOUBLE = { ms: 380, px: 28 };
 
-/** Extra canvas around the mascot, so a hard turn or a stretched spring is never cut off. */
-const bleedFor = (el: HTMLElement) => Math.round(Math.min(150, el.clientHeight * 0.24));
+/** Extra canvas around the mascot, so a hard turn or a stretched spring is never cut off. The same sum is in `.mascot-canvas`. */
+const bleedFor = (el: HTMLElement) => Math.min(150, el.clientHeight * 0.24);
 
 const idle = () =>
   new Promise<void>((resolve) => {
@@ -108,7 +108,6 @@ export function Mascot({ style, onNext, onWave, className = "" }: MascotProps) {
       const calm = reducedMotion();
       const fit = () => {
         const bleed = bleedFor(el);
-        el.style.setProperty("--bleed", `${-bleed}px`);
         lab.resize(el.clientWidth, el.clientHeight, ratio, bleed);
         if (calm) lab.still();
       };

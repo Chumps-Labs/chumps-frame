@@ -692,10 +692,11 @@ html[data-resizing] {
 
 /* The mascot's canvas is larger than its place on the page and lies behind the words. */
 .mascot-canvas {
+  --bleed: min(150px, 24cqh);
   position: absolute;
-  inset: var(--bleed, 0px);
-  width: calc(100% - 2 * var(--bleed, 0px));
-  height: calc(100% - 2 * var(--bleed, 0px));
+  inset: calc(-1 * var(--bleed));
+  width: calc(100% + 2 * var(--bleed));
+  height: calc(100% + 2 * var(--bleed));
   pointer-events: none;
 }
 
