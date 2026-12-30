@@ -58,6 +58,8 @@ export function Popover({
       }
     };
     fit();
+    // In a scrolling list there may be no room below. Bring it into view.
+    card.scrollIntoView({ block: "nearest", behavior: "instant" });
     const sizes = new ResizeObserver(fit);
     sizes.observe(document.documentElement);
     if (root.current) sizes.observe(root.current);
