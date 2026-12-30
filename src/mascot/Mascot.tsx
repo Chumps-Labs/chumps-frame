@@ -2,14 +2,21 @@
 
 import { useEffect, useRef, useState } from "react";
 import { EASE, gsap, reducedMotion, T } from "@/ui/motion";
-import { lookName, LOOKS, type Look } from "./looks";
+import { lookName, nextLook, type Look } from "./looks";
 import type { MascotScene } from "./MascotScene";
 import { createRipple } from "./ripple";
 import type { Wave } from "./wave";
 import { tap } from "@/ui/sound";
 import { heroArt, heroSmall } from "./posters";
 
-const BEST_RATIO = 1.75;
+const BEST_RATIO = { full: 1.75, light: 1.5 };
+/** Untouched for this long, in ms, it only breathes. Half the frames are enough for that. */
+const RESTING = 4000;
+
+/** Phones and small machines get a scene with less in it. It looks the same at their size. */
+const isLight = () =>
+  window.matchMedia("(pointer: coarse)").matches || (navigator.hardwareConcurrency || 8) <= 4 || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4;
+
 /** The typeface the hero heading wears in each style. */
 const HEADING_FACE: Record<Look, string> = {
   draw: "Film Hand",
@@ -102,9 +109,19 @@ export function Mascot({ style, onNext, onWave, className = "" }: MascotProps) {
       await idle();
       const { MascotScene } = await import("./MascotScene");
       if (gone) return;
-      const lab = new MascotScene({ canvas: view, style: wanted.current });
+      const light = isLight();
+      const lab = await MascotScene.create({ canvas: view, style: wanted.current, light }, idle);
+      if (gone) {
+        lab.dispose();
+        return;
+      }
+      if (wanted.current !== lab.look) lab.setStyle(wanted.current);
       scene.current = lab;
-      let ratio = Math.min(BEST_RATIO, Math.max(window.devicePixelRatio || 1, 1.5));
+      let ratio = Math.min(BEST_RATIO[light ? "light" : "full"], Math.max(window.devicePixelRatio || 1, 1.5));
+      const sharpest = ratio;
+      /** Average frame time before the last cut in pixels, and whether cutting turned out to be useless. */
+      let slowest = 0;
+      let capped = false;
       const calm = reducedMotion();
       const fit = () => {
         const bleed = bleedFor(el);
@@ -139,6 +156,7 @@ export function Mascot({ style, onNext, onWave, className = "" }: MascotProps) {
           announce.current(id, wave);
           lab.setStyle(id, true);
           tap("ripple");
+          void prepare(id);
         });
       };
 
@@ -147,12 +165,16 @@ export function Mascot({ style, onNext, onWave, className = "" }: MascotProps) {
       let drawn = 0;
       let slow = 0;
       let visible = true;
+      let touched = performance.now();
       const pause = () => {
         cancelAnimationFrame(frame);
         frame = 0;
       };
       const tick = (now: number) => {
         frame = requestAnimationFrame(tick);
+        const resting = drawn > 60 && now - touched > RESTING;
+        if (resting && now - last < 30) return;
+        aim();
         const ms = last ? now - last : 16;
         last = now;
         lab.frame(ms / 1000);
@@ -167,20 +189,21 @@ export function Mascot({ style, onNext, onWave, className = "" }: MascotProps) {
             return;
           }
         }
-        if (drawn === 60) void prepare();
-        const average = lab.measure(ms);
-        if (average > 20 && ratio > 1) {
-          ratio = Math.max(1, ratio - 0.25);
+        const average = resting ? 0 : lab.measure(ms);
+        if (average > 20 && !capped) {
+          // No faster with fewer pixels: the screen itself is slow, as in battery saver. Sharp costs nothing there.
+          capped = slowest > 0 && average > slowest * 0.92;
+          if (!capped && ratio <= 1) return;
+          ratio = capped ? sharpest : Math.max(1, ratio - 0.25);
+          slowest = average;
           fit();
         }
       };
-      // The other suits are only made ready once the first one has proven smooth.
-      const prepare = async () => {
-        for (const id of LOOKS) {
-          await idle();
-          if (gone || !scene.current) return;
-          await lab.warm(id);
-        }
+      // Only the next look is made ready, and only once someone comes near. The rest never cost anything.
+      let keen = false;
+      const prepare = async (id: Look) => {
+        await idle();
+        if (!gone && scene.current) await lab.warm(nextLook(id), idle);
       };
       const play = () => {
         if (frame || !visible || document.hidden || !scene.current) return;
@@ -204,18 +227,33 @@ export function Mascot({ style, onNext, onWave, className = "" }: MascotProps) {
         };
       };
       let held: { x: number; y: number } | null = null;
+      // A mouse can report many times a frame. Only the last place counts, read once in the frame itself.
+      let moved: PointerEvent | null = null;
       const move = (event: PointerEvent) => {
-        const p = locate(event);
+        moved = event;
+        touched = performance.now();
+      };
+      function aim() {
+        if (!moved) return;
+        const { clientX, clientY } = moved;
+        const p = locate(moved);
+        moved = null;
         const inside = Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1;
         lab.setPointer(p.x, p.y, inside);
-        if (held) {
-          lab.drag(event.clientX - held.x, event.clientY - held.y);
-          held = { x: event.clientX, y: event.clientY };
-        } else if (inside) {
-          el.style.cursor = lab.onSpring(p.x, p.y) ? "pointer" : lab.touches(p.x, p.y) ? "grab" : "";
+        if (inside && !keen) {
+          keen = true;
+          void prepare(wanted.current);
         }
-      };
+        if (held) {
+          lab.drag(clientX - held.x, clientY - held.y);
+          held = { x: clientX, y: clientY };
+        } else {
+          const cursor = !inside ? "" : lab.onSpring(p.x, p.y) ? "pointer" : lab.pointed ? "grab" : "";
+          if (el!.style.cursor !== cursor) el!.style.cursor = cursor;
+        }
+      }
       const down = (event: PointerEvent) => {
+        touched = performance.now();
         const p = locate(event);
         if (lab.onSpring(p.x, p.y)) {
           lab.pluck();
@@ -223,6 +261,8 @@ export function Mascot({ style, onNext, onWave, className = "" }: MascotProps) {
           return;
         }
         if (!lab.touches(p.x, p.y)) return;
+        // A finger has no hover, so its press wakes the bars.
+        lab.setPointer(p.x, p.y, true);
         held = { x: event.clientX, y: event.clientY };
         el.setPointerCapture(event.pointerId);
         el.style.cursor = "grabbing";
@@ -230,7 +270,11 @@ export function Mascot({ style, onNext, onWave, className = "" }: MascotProps) {
         tap("stick", 1.25);
       };
       const up = (event: PointerEvent) => {
-        if (event.pointerType === "touch") lab.leave();
+        touched = performance.now();
+        if (event.pointerType === "touch") {
+          moved = null;
+          lab.leave();
+        }
         if (!held) return;
         held = null;
         el.style.cursor = "";

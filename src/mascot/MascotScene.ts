@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { drained, roomLight } from "./environment";
 import type { Look } from "./looks";
 import { buildProps, type PropSet } from "./props";
 import { buildSuit } from "./suits";
@@ -52,6 +52,8 @@ interface MascotOptions {
   style: Look;
   props?: boolean;
   zoom?: number;
+  /** Fewer hairs and smaller shadows, for phones and small machines. */
+  light?: boolean;
   /** Accept a software renderer. Only for making the poster images. */
   slow?: boolean;
 }
@@ -75,7 +77,9 @@ export class MascotScene {
   private body = new THREE.Group();
   private squash = new THREE.Group();
   private suits = new Map<Look, Suit>();
-  private suit: Suit;
+  private warming = new Map<Look, Promise<void>>();
+  private suit!: Suit;
+  look: Look = "fur";
   private props: Prop[] = [];
   private sets = new Map<Look, PropSet>();
   private set: PropSet | undefined;
@@ -83,6 +87,7 @@ export class MascotScene {
   private hit: THREE.Mesh;
   private raycaster = new THREE.Raycaster();
   private zoom: number;
+  private readonly light: boolean;
   /** Width over height of the place the mascot fills. The canvas itself is larger. */
   private aspect = 1;
   /** That place as a share of the canvas. */
@@ -94,6 +99,8 @@ export class MascotScene {
   private blinkUntil = 0;
   private pointer = new THREE.Vector2(0, 0);
   private pointerInside = false;
+  /** The pointer is on the body. */
+  pointed = false;
   private dragging = false;
 
   private leanX = new Spring(70, 9);
@@ -109,13 +116,52 @@ export class MascotScene {
   private lively = new Spring(46, 13);
   private levels = [0, 0, 0, 0, 0, 0];
   private pulsing = true;
+  /** Whether this suit shows shadows at all, and the pose they were last drawn in. */
+  private shadowed = false;
+  private shaded = new THREE.Vector4();
+  private pose = new THREE.Vector4();
+  private change = new THREE.Vector4();
   private swayX = new Spring(80, 7);
   private swayY = new Spring(80, 7);
 
   private frameTimes: number[] = [];
 
-  constructor(options: MascotOptions) {
+  /**
+   * Build the scene in short steps with a rest after each, so the page never freezes while it starts.
+   * The shaders are compiled in the background before the first frame.
+   */
+  static async create(options: MascotOptions, rest: () => Promise<void>): Promise<MascotScene> {
+    const lab = new MascotScene(options);
+    try {
+      await rest();
+      lab.scene.environment = await roomLight(lab.renderer, rest);
+      lab.addLight();
+      await rest();
+      lab.suit = lab.wear(options.style);
+      await rest();
+      if (options.props !== false) {
+        lab.addShadow();
+        lab.addProps();
+      }
+      lab.show(options.style);
+      await rest();
+      await lab.renderer.compileAsync(lab.scene, lab.camera);
+      // Asking a shader for its inputs waits for the graphics card, so first let it finish, then ask one by one.
+      await drained(lab.renderer);
+      for (const program of lab.renderer.info.programs ?? []) {
+        program.getUniforms();
+        await rest();
+      }
+      return lab;
+    } catch (error) {
+      lab.dispose();
+      throw error;
+    }
+  }
+
+  private constructor(options: MascotOptions) {
     this.zoom = options.zoom ?? 1;
+    this.light = options.light ?? false;
     this.renderer = new THREE.WebGLRenderer({
       canvas: options.canvas,
       alpha: true,
@@ -126,16 +172,25 @@ export class MascotScene {
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.06;
     this.renderer.shadowMap.enabled = true;
+    // Shadows are drawn again only when the body has turned, see `shade`.
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.setClearColor(0x000000, 0);
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.03).texture;
-    pmrem.dispose();
+    // Scaling happens from the feet, so a squash stays on the floor.
+    this.squash.position.y = -0.95;
+    this.body.position.y = 0.95;
+    this.squash.add(this.body);
+    this.scene.add(this.squash);
+    this.hit = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.1, 1.8), new THREE.MeshBasicMaterial());
+    this.hit.visible = false;
+    this.body.add(this.hit);
+  }
 
+  private addLight() {
     const key = new THREE.DirectionalLight("#ffffff", 2.5);
     key.position.set(-3, 5, 5.5);
     key.castShadow = true;
-    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.mapSize.setScalar(this.light ? 512 : 1024);
     key.shadow.camera.left = key.shadow.camera.bottom = -1.8;
     key.shadow.camera.right = key.shadow.camera.top = 1.8;
     key.shadow.radius = 5;
@@ -144,27 +199,10 @@ export class MascotScene {
     const fill = new THREE.DirectionalLight("#cfe0ff", 0.9);
     fill.position.set(4, 1, 2);
     this.scene.add(key, fill);
-
-    // Scaling happens from the feet, so a squash stays on the floor.
-    this.squash.position.y = -0.95;
-    this.body.position.y = 0.95;
-    this.squash.add(this.body);
-    this.scene.add(this.squash);
-
-    this.hit = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.1, 1.8), new THREE.MeshBasicMaterial());
-    this.hit.visible = false;
-    this.body.add(this.hit);
-    this.suit = this.wear(options.style);
-
-    if (options.props !== false) {
-      this.addShadow();
-      this.addProps();
-    }
-    this.show(options.style);
   }
 
   /** Per-material light levels only count when the environment is set on the material itself. */
-  private light(object: THREE.Object3D) {
+  private lit(object: THREE.Object3D) {
     object.traverse((child) => {
       if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshStandardMaterial) {
         child.material.envMap = this.scene.environment;
@@ -172,15 +210,17 @@ export class MascotScene {
     });
   }
 
+  private makeSuit(id: Look): Suit {
+    const suit = buildSuit(id, this.light);
+    suit.group.visible = false;
+    this.lit(suit.group);
+    this.suits.set(id, suit);
+    this.body.add(suit.group);
+    return suit;
+  }
+
   private wear(id: Look): Suit {
-    let suit = this.suits.get(id);
-    if (!suit) {
-      suit = buildSuit(id);
-      suit.group.visible = false;
-      this.light(suit.group);
-      this.suits.set(id, suit);
-      this.body.add(suit.group);
-    }
+    const suit = this.suits.get(id) ?? this.makeSuit(id);
     this.dress(id);
     return suit;
   }
@@ -232,11 +272,11 @@ export class MascotScene {
   /** Make the four props of a look. They wait, hidden, in the places the props float in. */
   private dress(id: Look) {
     if (!this.props.length || this.sets.has(id)) return;
-    const set = buildProps(id);
+    const set = buildProps(id, this.light);
     this.sets.set(id, set);
     set.items.forEach((item, i) => {
       item.visible = false;
-      this.light(item);
+      this.lit(item);
       this.props[i].object.add(item);
     });
   }
@@ -295,12 +335,13 @@ export class MascotScene {
     this.lastActive = this.time;
     this.pointer.set(x, y);
     this.pointerInside = inside;
-    this.lively.target = inside && this.touches(x, y) ? 1 : 0;
+    this.pointed = inside && this.touches(x, y);
+    this.lively.target = this.pointed ? 1 : 0;
   }
 
   /** A finger has no hover. When it lifts, nothing is pointed at any more. */
   leave() {
-    this.pointerInside = false;
+    this.pointerInside = this.pointed = false;
     this.lively.target = 0;
   }
 
@@ -351,6 +392,7 @@ export class MascotScene {
   }
 
   private show(id: Look) {
+    this.look = id;
     this.suit.group.visible = false;
     this.set?.items.forEach((item) => (item.visible = false));
     this.suit = this.wear(id);
@@ -358,15 +400,28 @@ export class MascotScene {
     this.suit.group.visible = true;
     this.set?.items.forEach((item) => (item.visible = true));
     this.pulsing = true;
+    this.shadowed = false;
+    this.suit.group.traverse((part) => (this.shadowed ||= part.receiveShadow));
+    this.shaded.set(9, 9, 9, 9);
     if (this.props.length) this.props[0].home.x = id === "fur" ? BALL.fur : BALL.box;
   }
 
   /** Build the other suits ahead of time so the first switch does not stall. */
-  async warm(id: Look) {
-    if (this.suits.has(id)) return;
-    // The new suit stays hidden. Compiling reaches hidden meshes too.
-    const { group } = this.wear(id);
-    await Promise.all([group, ...(this.sets.get(id)?.items ?? [])].map((part) => this.renderer.compileAsync(part, this.camera, this.scene)));
+  warm(id: Look, rest?: () => Promise<void>): Promise<void> {
+    let ready = this.warming.get(id);
+    if (!ready) {
+      ready = this.suits.has(id) ? Promise.resolve() : this.ready(id, rest);
+      this.warming.set(id, ready);
+    }
+    return ready;
+  }
+
+  private async ready(id: Look, rest?: () => Promise<void>) {
+    const suit = this.makeSuit(id);
+    await rest?.();
+    this.dress(id);
+    // They stay hidden. Compiling reaches hidden meshes too.
+    await Promise.all([suit.group, ...(this.sets.get(id)?.items ?? [])].map((part) => this.renderer.compileAsync(part, this.camera, this.scene)));
   }
 
   private step(dt: number) {
@@ -460,6 +515,16 @@ export class MascotScene {
     this.castShadow();
   }
 
+  /** Ask for new shadows, but only for suits that show them and only when something moved enough to see. */
+  private shade() {
+    if (!this.shadowed) return;
+    const { x, y } = this.body.rotation;
+    this.pose.set(x, y, this.squish.x * 0.2 + this.lids.x * 0.1, this.gazeX.x + this.gazeY.x);
+    if (!this.pulsing && this.change.subVectors(this.pose, this.shaded).lengthSq() < 4e-6) return;
+    this.shaded.copy(this.pose);
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
   private castShadow() {
     if (!this.blobs.length) return;
     const lift = Math.max(0, this.hop.x);
@@ -483,6 +548,7 @@ export class MascotScene {
     const steps = Math.max(1, Math.ceil(dt / (1 / 120)));
     for (let i = 0; i < steps; i++) this.step(dt / steps);
     this.place();
+    this.shade();
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -500,6 +566,7 @@ export class MascotScene {
     this.place();
     this.body.rotation.set(pose.pitch ?? REST.pitch, pose.yaw ?? REST.yaw, pose.roll ?? REST.roll);
     this.suit.look(pose.gazeX ?? 0.2, pose.gazeY ?? 0, pose.lids ?? 0, pose.blank ?? false);
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);
   }
 
