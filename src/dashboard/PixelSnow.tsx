@@ -279,8 +279,11 @@ export function PixelSnow({ busy = false }: { busy?: boolean }) {
       if (before.cols) {
         // Keep what has piled up, measured from the floor.
         for (let up = 1; up <= Math.min(rows, before.rows); up++) {
-          for (let x = 0; x < Math.min(cols, before.cols); x++) {
-            const colour = before.rest[(before.rows - up) * before.cols + x];
+          for (let x = 0; x < cols; x++) {
+            // A wider screen gets the drift again, mirrored, so it does not end in a cliff.
+            const turn = x % (before.cols * 2);
+            const from = turn < before.cols ? turn : before.cols * 2 - 1 - turn;
+            const colour = before.rest[(before.rows - up) * before.cols + from];
             if (colour) land(x, rows - up, colour);
           }
         }
