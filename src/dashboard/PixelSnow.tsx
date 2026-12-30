@@ -37,6 +37,9 @@ const smooth = (from: number, to: number, v: number) => {
 };
 const anyColour = () => COLOURS[(Math.random() * COLOURS.length) | 0];
 
+/** What lies on top of the snow. Using it must not sweep what is behind. */
+const COVER = "[data-over-snow], .card, button, a, input, textarea, select, img, video, dialog";
+
 interface Flake {
   x: number;
   y: number;
@@ -295,6 +298,9 @@ export function PixelSnow({ busy = false }: { busy?: boolean }) {
 
     const move = (event: PointerEvent) => {
       if (calm) return;
+      // Only the bare snow can be swept, not what shows through behind something else.
+      const on = event.target instanceof Element ? event.target : null;
+      if (!on || !canvas.parentElement?.contains(on) || on.closest(COVER)) return;
       const box = canvas.getBoundingClientRect();
       const x = (event.clientX - box.left) / CELL;
       const y = (event.clientY - box.top) / CELL;

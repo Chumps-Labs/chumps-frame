@@ -11,7 +11,7 @@ const ICON = { link: LinkIcon, images: Images, video: Video };
 
 export function YourMessage({ text, attachments }: { text: string; attachments: Pick<Attachment, "id" | "kind" | "name" | "use" | "note">[] }) {
   return (
-    <div className="ml-auto w-fit max-w-[88%] rounded-xl bg-line/45 px-4 py-3">
+    <div data-over-snow className="ml-auto w-fit max-w-[88%] rounded-xl bg-line/45 px-4 py-3">
       {text && <p className="whitespace-pre-wrap">{text}</p>}
       {attachments.length > 0 && (
         <ul className={text ? "mt-2 grid gap-1" : "grid gap-1"}>
@@ -36,7 +36,7 @@ export function YourMessage({ text, attachments }: { text: string; attachments: 
 /** Anything the lab says, with the app icon beside it. */
 export function LabMessage({ children, working = false }: { children: ReactNode; working?: boolean }) {
   return (
-    <div className="flex items-start gap-3">
+    <div data-over-snow className="flex items-start gap-3">
       <AppIcon size={32} working={working} className="-mt-0.5" />
       <div className="min-w-0 flex-1">{children}</div>
     </div>
