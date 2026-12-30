@@ -3,7 +3,7 @@ import { Closing, Footer } from "@/landing/Footer";
 import { Hero } from "@/landing/Hero";
 import { Loader } from "@/landing/Loader";
 import { Nav } from "@/landing/Nav";
-import { ProcessDemo } from "@/landing/ProcessDemo";
+import { Process } from "@/landing/Process";
 import { Work } from "@/landing/Work";
 
 export default function LandingPage() {
@@ -15,7 +15,7 @@ export default function LandingPage() {
       <main id="main">
         <Hero />
         <Work />
-        <ProcessDemo />
+        <Process />
         <Developers />
         <Closing />
       </main>
