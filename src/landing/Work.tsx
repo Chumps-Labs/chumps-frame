@@ -67,7 +67,7 @@ export function Work() {
             <div className="aspect-video bg-line/40" />
           )}
         </div>
-        <ul className="grid grid-cols-2 gap-x-5 gap-y-6 md:grid-cols-3 lg:flex lg:flex-col lg:justify-between lg:gap-2">
+        <ul className="later grid grid-cols-2 gap-x-5 gap-y-6 md:grid-cols-3 lg:flex lg:flex-col lg:justify-between lg:gap-2">
           {WORK.map((entry, i) => (
             <li key={entry.name}>
               <Choice

@@ -622,6 +622,17 @@ button {
   stroke-width: 2px;
 }
 
+/* Below the first screen: not laid out or painted, and its fonts not fetched, until it is about to be seen. */
+.later {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 480px;
+}
+/* The night sky before its scene has been painted. */
+.night {
+  contain-intrinsic-size: auto 980px;
+  background: linear-gradient(var(--ground), #3650a6 180px, #101a45 300px);
+}
+
 /* The edge between two dashboard columns: a thin line with a wide place to grab. */
 .resize-handle {
   position: relative;

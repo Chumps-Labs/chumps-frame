@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { Developers } from "@/landing/Developers";
 import { Closing, Footer } from "@/landing/Footer";
 import { Hero } from "@/landing/Hero";
@@ -6,6 +7,7 @@ import { Nav } from "@/landing/Nav";
 import { Process } from "@/landing/Process";
 import { Work } from "@/landing/Work";
 
+/** Each part wakes up in a turn of its own, so the page can answer a tap in between. */
 export default function LandingPage() {
   return (
     <div className="overflow-x-clip">
@@ -14,12 +16,22 @@ export default function LandingPage() {
       <Nav />
       <main id="main">
         <Hero />
-        <Work />
-        <Process />
-        <Developers />
-        <Closing />
+        <Suspense>
+          <Work />
+        </Suspense>
+        <Suspense>
+          <Process />
+        </Suspense>
+        <Suspense>
+          <Developers />
+        </Suspense>
+        <Suspense>
+          <Closing />
+        </Suspense>
       </main>
-      <Footer />
+      <Suspense>
+        <Footer />
+      </Suspense>
     </div>
   );
 }

@@ -57,7 +57,7 @@ export function Developers() {
         <div className="absolute left-[9%] hidden md:block" style={{ top: "calc(100% + 14px)" }}>
           <WatchingSticker look="sew" width={132} tilt={-8} peel keep="sew" />
         </div>
-        <Card>
+        <Card className="later">
           <div className="flex flex-wrap items-center justify-between gap-2 p-3">
             <Tabs id="door" label="Ways in" tabs={TABS} value={door} onChange={setDoor} />
             <Button variant="secondary" size="m" onClick={copy}>

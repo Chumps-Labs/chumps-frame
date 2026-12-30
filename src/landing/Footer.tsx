@@ -26,7 +26,7 @@ export function Closing() {
 /** Day turns to a winter night, square by square. The words are in the sky, the camp is below them. */
 export function Footer() {
   return (
-    <footer className="relative isolate overflow-hidden text-white">
+    <footer className="later night relative isolate overflow-hidden text-white">
       <NightScene />
       <div className="mx-auto w-full max-w-[1440px] px-4 pt-[300px] pb-[400px] sm:px-8 lg:px-12 lg:pt-[330px] lg:pb-[440px]">
         <PixelWordmark />
