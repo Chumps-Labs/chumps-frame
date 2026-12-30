@@ -12,7 +12,7 @@ import { DATA, QWEN, readJson, writeJson } from "./local";
  * OpenAI-compatible API they give a key for.
  */
 
-export type Part = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
+type Part = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
 export interface Msg {
   role: "system" | "user" | "assistant";
   content: string | Part[];
@@ -53,7 +53,7 @@ export async function saveSettings(next: { api?: { url: string; model: string; k
 /* ---------------------------------------------------------------- who is ready */
 
 /** The model server's first model, or null when nothing answers. */
-export async function qwenModel(): Promise<string | null> {
+async function qwenModel(): Promise<string | null> {
   try {
     const answer = await fetch(`${QWEN}/models`, { signal: AbortSignal.timeout(1500), cache: "no-store" });
     const data = (await answer.json()) as { data?: { id?: string }[] };

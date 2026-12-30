@@ -5,8 +5,7 @@ import type { Format, StyleId } from "@/presets/styles";
 /** Shapes shared by the dashboard and the engine routes under /api/studio. */
 
 /** Who plans the film. "demo" is the built-in mock planner and never reaches the server. */
-export const AI_IDS = ["qwen", "claude", "chatgpt", "api", "claude-custom", "demo"] as const;
-export type AiId = (typeof AI_IDS)[number];
+export type AiId = "qwen" | "claude" | "chatgpt" | "api" | "claude-custom" | "demo";
 export type EngineAi = Exclude<AiId, "demo">;
 
 export interface AiProvider {

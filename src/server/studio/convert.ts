@@ -9,7 +9,7 @@ import { isHouseStyle, type Format, type HouseStyleId, type StyleId } from "@/pr
  * sewn, printed or cut pictures, which the engine only gets right when a model
  * writes each shot's drawing; "drawn" turns that on.
  */
-export const STYLE_LOOK: Record<HouseStyleId, { look: string; name: string; drawn: boolean }> = {
+const STYLE_LOOK: Record<HouseStyleId, { look: string; name: string; drawn: boolean }> = {
   draw: { look: "sketchbook", name: "Sketchbook", drawn: true },
   sew: { look: "needlework", name: "Needlework", drawn: true },
   print: { look: "print-shop", name: "Print shop", drawn: true },

@@ -33,7 +33,6 @@ import {
   type Use,
   type Version,
 } from "@/api/types";
-import { usePreferences } from "@/ui/preferences";
 import { tap } from "@/ui/sound";
 import { isImage, isVideo, readColours, readFrames, readImage, shrinkPicture } from "@/api/videoFrames";
 

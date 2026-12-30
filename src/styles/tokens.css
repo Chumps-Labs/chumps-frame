@@ -20,11 +20,10 @@
 
   --radius: 12px;
 
-  /* The four durations. */
+  /* The durations used in CSS. */
   --t-tap: 80ms;
   --t-quick: 160ms;
   --t-move: 240ms;
-  --t-settle: 400ms;
   --spring: cubic-bezier(0.3, 1.9, 0.5, 1);
   --cut: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
