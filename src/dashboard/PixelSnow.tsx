@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { reducedMotion } from "@/ui/motion";
-import { tap } from "@/ui/sound";
+import { sweepSound } from "@/ui/sound";
 
 /** One pixel of snow, in CSS px. */
 const CELL = 4;
@@ -12,6 +12,8 @@ const FILL_SECONDS = 110;
 const DRIFT = 0.17;
 /** What is left of the snowfall once the drift is full grown. */
 const CALM = 0.16;
+/** Squares swept in one frame that count as a full stroke. */
+const STROKE = 130;
 const FRAME_MS = 1000 / 30;
 /** Reach of the pointer, in cells. */
 const BRUSH = 10;
@@ -50,8 +52,8 @@ interface Crumb {
 
 /**
  * Tiny squares drift down and pile up behind the page. The drift grows ever slower: near its full
- * height it settles under the new snow, so it keeps snowing and never gets deeper. The pointer sweeps them away: what it
- * touches crumbles, and what was resting on that slides down. One canvas pixel is one square, so
+ * height it settles under the new snow, so it keeps snowing and never gets deeper. The pointer
+ * sweeps the squares away: what it touches crumbles, and what was resting on that slides down. One canvas pixel is one square, so
  * the browser does the scaling and a frame is a single small image.
  */
 export function PixelSnow() {
@@ -84,7 +86,6 @@ export function PixelSnow() {
     let last = 0;
     let brush: { x: number; y: number } | null = null;
     let swept = 0;
-    let heardAt = 0;
 
     const show = () => {
       if (!image) return;
@@ -227,11 +228,8 @@ export function PixelSnow() {
       last = now;
 
       sweep();
-      if (swept > 24 && now - heardAt > 210) {
-        tap("swoosh", 0.85 + Math.min(0.45, swept / 900) + Math.random() * 0.1);
-        heardAt = now;
-        swept = 0;
-      }
+      if (swept > 4) sweepSound(swept / STROKE);
+      swept = 0;
       slump();
       fall();
       crumble();
