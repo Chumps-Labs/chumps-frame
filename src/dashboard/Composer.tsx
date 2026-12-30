@@ -218,7 +218,16 @@ export function Composer({
             <Segmented label="Format" options={FORMATS} value={format} onChange={onFormat} />
             {onAi && <AiPicker value={ai} providers={providers} onChange={onAi} />}
           </div>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-2">
+            {sendOnly && (
+              <span aria-hidden className={`note pointer-events-none flex items-center gap-1.5 ${ready ? "" : "invisible"}`}>
+                <span className="-rotate-3">press send</span>
+                <svg viewBox="0 0 44 24" className="h-5 w-9" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 9c12 7 24 8 37 4" />
+                  <path d="M31 6c3 3 6 5 9 7-3 3-6 5-8 8" />
+                </svg>
+              </span>
+            )}
             {working ? (
               <Button variant="ink" size="m" data-tap="cut" onClick={onStop}>
                 Stop

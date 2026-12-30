@@ -150,15 +150,6 @@ export function ProcessDemo() {
               </Card>
             )}
           </div>
-          {waiting && (
-            <div aria-hidden className="note pointer-events-none -mb-3 flex items-end justify-end gap-1 pr-3">
-              <span className="-rotate-3">press send</span>
-              <svg viewBox="0 0 40 48" className="h-10 w-8" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M4 8c16-3 25 8 25 31" />
-                <path d="M21 31c3 4 5 7 8 10 2-4 4-7 7-10" />
-              </svg>
-            </div>
-          )}
           {!sent && (
             <Composer
               sendOnly
