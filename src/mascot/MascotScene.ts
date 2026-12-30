@@ -432,12 +432,11 @@ export class MascotScene {
     this.gazeX.target = THREE.MathUtils.clamp(p.x * 0.5, -0.62, 0.5) + 0.2;
     this.gazeY.target = THREE.MathUtils.clamp(-p.y * 0.4, -0.45, 0.45);
 
-    const idle = this.time - this.lastActive > IDLE_AFTER;
     if (this.time > this.nextBlink) {
       this.blink();
       this.nextBlink = this.time + 2.6 + Math.random() * 3.4;
     }
-    this.lids.target = this.time < this.blinkUntil ? 1 : idle ? 0.56 : this.squish.x > 0.5 ? 0.45 : 0;
+    this.lids.target = this.time < this.blinkUntil ? 1 : this.squish.x > 0.5 ? 0.45 : 0;
 
     for (const s of [this.leanX, this.leanY, this.turnX, this.turnY, this.gazeX, this.gazeY, this.squish, this.hop, this.lids, this.lively]) {
       s.step(dt);
