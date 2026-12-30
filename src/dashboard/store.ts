@@ -90,6 +90,12 @@ interface Studio {
   open: (id: string) => Promise<void>;
   clear: () => void;
   send: () => void;
+  /** Go back to just before a prompt. It lands in the composer again, with its attachments. */
+  rewind: (messageId: string) => void;
+  /** Send a prompt again in other words. Everything after it is replaced. */
+  resend: (messageId: string, text: string) => void;
+  /** Carry on from a prompt and its answer in a film of its own. This one stays as it is. */
+  fork: (messageId: string) => Promise<void>;
   stop: () => void;
   retry: (kind: "plan" | "render") => void;
   /** `true` renders a quick draft without motion blur; engine films only. */
@@ -109,6 +115,8 @@ export function chosenAi(draft: AiId | "", studio: StudioStatus | null): AiId | 
   if (draft) return draft;
   return ORDER.find((id) => studio?.providers.some((p) => p.id === id && p.ready)) ?? "";
 }
+
+const FORK = / \(fork(?: \d+)?\)$/;
 
 const isWide = () => window.matchMedia("(min-width: 1024px)").matches;
 
@@ -226,6 +234,51 @@ export const useStudio = create<Studio>()((set, get) => {
     set((s) => ({ film: changed, films: [changed, ...s.films.filter((f) => f.id !== film.id)] }));
   };
 
+  /** Take out a prompt and everything that came of it. Returns what it said. */
+  const cutBack = (messageId: string) => {
+    const { messages, versions, attachments, panel } = get();
+    const at = messages.findIndex((m) => m.id === messageId);
+    const prompt = messages[at];
+    if (prompt?.body.type !== "you") return null;
+    const gone = messages.slice(at);
+    const used = new Set(gone.flatMap((m) => (m.body.type === "you" ? m.body.attachmentIds : [])));
+    const kept = versions.filter((v) => v.at < prompt.at);
+    if (kept.length === versions.length) saveEdit();
+    else {
+      // The hand edits that were waiting belong to a version that goes.
+      window.clearTimeout(editTimer);
+      window.clearTimeout(syncTimer);
+      editTimer = syncTimer = 0;
+    }
+    set({
+      messages: messages.slice(0, at),
+      versions: kept,
+      attachments: attachments.filter((a) => !used.has(a.id)),
+      notice: "",
+      panel: { ...panel, versionId: null, open: panel.open && kept.length > 0 },
+    });
+    keep({ remove: { messages: gone.map((m) => m.id), versions: versions.filter((v) => !kept.includes(v)).map((v) => v.id), attachments: [...used] } });
+    touch({});
+    const { text, style, format } = prompt.body;
+    const files = attachments.filter((a) => used.has(a.id) && prompt.body.type === "you" && prompt.body.attachmentIds.includes(a.id));
+    return { text, style, format, attachments: files.map((a): DraftAttachment => ({ ...a, state: "ready" })) };
+  };
+
+  /** Why a prompt can't go out now, in words for the person, or nothing. */
+  const blocked = (): string => {
+    const { draft, studio } = get();
+    const ai = chosenAi(draft.ai, studio);
+    if (ai === "demo") return "";
+    if (!studio?.engine) return "Chumps Motion is not running. Start it with npm run local, or pick Demo under AI.";
+    if (!ai) return "No AI is ready yet. Open the AI button to see what each one needs, or pick Demo.";
+    const provider: AiProvider | undefined = studio.providers.find((p) => p.id === ai);
+    return provider && !provider.ready ? `${provider.name}: ${provider.note}` : "";
+  };
+  const refuse = (problem: string) => {
+    set({ notice: problem });
+    get().refreshStudio(true);
+  };
+
   /** A progress message whose lines tick one by one. */
   const progress = (labels: string[]) => {
     let steps: Step[] = labels.map((label) => ({ label, state: "waiting" }));
@@ -313,6 +366,13 @@ export const useStudio = create<Studio>()((set, get) => {
     keep({ versions: [next] });
   };
 
+  /** The planner names the film. A fork stays marked as one. */
+  const rename = (name: string) => {
+    const mark = get().film?.name.match(FORK)?.[0] ?? "";
+    touch({ name: name + mark });
+    keep({ name: name + mark });
+  };
+
   /** A format asked for in words changes the film and the control in the composer. */
   const applyFormat = (format: Format) => {
     touch({ format });
@@ -379,8 +439,7 @@ export const useStudio = create<Studio>()((set, get) => {
         return;
       }
       if (!previous && result.name) {
-        touch({ name: result.name });
-        keep({ name: result.name });
+        rename(result.name);
       }
       const version = addVersion(result.board, (previous ? text.trim() || "New pictures" : "First storyboard").slice(0, 200));
       const told = say({ type: "say", text: (result.reply ?? "Here is the storyboard.").slice(0, 4000) }, { type: "storyboard", versionId: version.id });
@@ -479,8 +538,7 @@ export const useStudio = create<Studio>()((set, get) => {
         ({ board, reply } = result);
         why = "First storyboard";
         if (result.format) applyFormat(result.format);
-        touch({ name: result.name });
-        keep({ name: result.name });
+        rename(result.name);
       }
       lines.mark(at++, "done");
 
@@ -612,7 +670,7 @@ export const useStudio = create<Studio>()((set, get) => {
       const entry: DraftAttachment = { id: newId(), kind: "link", use: "product", name, link, note: "", pictures: [], state: "ready" };
       set((s) => ({
         notice: "",
-        draft: s.draft.attachments.some((a) => a.name === name)
+        draft: s.draft.attachments.some((a) => a.name === name || a.link === link)
           ? s.draft
           : { ...s.draft, attachments: [...s.draft.attachments, entry] },
       }));
@@ -691,26 +749,12 @@ export const useStudio = create<Studio>()((set, get) => {
     },
 
     send() {
-      const { draft, work, studio } = get();
+      const { draft, work } = get();
       const text = draft.text.trim();
       if (work || draft.attachments.some((a) => a.state === "reading")) return;
       // Say what is missing before the message leaves the box.
-      const ai = chosenAi(draft.ai, studio);
-      const provider: AiProvider | undefined = studio?.providers.find((p) => p.id === ai);
-      if (ai !== "demo") {
-        const problem = !studio?.engine
-          ? "Chumps Motion is not running. Start it with npm run local, or pick Demo under AI."
-          : !ai
-            ? "No AI is ready yet. Open the AI button to see what each one needs, or pick Demo."
-            : provider && !provider.ready
-              ? `${provider.name}: ${provider.note}`
-              : "";
-        if (problem) {
-          set({ notice: problem });
-          get().refreshStudio(true);
-          return;
-        }
-      }
+      const problem = blocked();
+      if (problem) return refuse(problem);
       for (const link of findLinks(text)) get().addLink(link);
       const added = get()
         .draft.attachments.filter((a) => a.state === "ready")
@@ -736,6 +780,97 @@ export const useStudio = create<Studio>()((set, get) => {
       }));
       keep({ messages: told, attachments: added });
       void plan(text, added);
+    },
+
+    rewind(messageId) {
+      if (get().work) return;
+      const prompt = cutBack(messageId);
+      if (!prompt) return;
+      set((s) => ({
+        draft: {
+          ...s.draft,
+          style: prompt.style,
+          format: prompt.format,
+          // Whatever was being written stays, below it.
+          text: [prompt.text, s.draft.text.trim()].filter(Boolean).join("\n\n"),
+          attachments: [...prompt.attachments, ...s.draft.attachments],
+        },
+      }));
+    },
+
+    resend(messageId, text) {
+      if (get().work) return;
+      const problem = blocked();
+      if (problem) return refuse(problem);
+      const waiting = get().draft;
+      const prompt = cutBack(messageId);
+      if (!prompt) return;
+      set({ draft: { ...waiting, text, style: prompt.style, format: prompt.format, attachments: prompt.attachments } });
+      get().send();
+      // The composer keeps what was being written there.
+      set((s) => ({ draft: { ...s.draft, text: waiting.text, attachments: waiting.attachments } }));
+    },
+
+    async fork(messageId) {
+      const { film, work, messages, versions, attachments, files } = get();
+      const at = messages.findIndex((m) => m.id === messageId);
+      if (!film || work || at < 0) return;
+      saveEdit();
+      const next = messages.findIndex((m, i) => i > at && m.body.type === "you");
+      const until = next < 0 ? messages.length : next;
+      const end = next < 0 ? null : messages[next].at;
+
+      // Everything gets an id of its own, so the two films never touch each other.
+      const ids = new Map<string, string>();
+      const fresh = (id: string) => ids.get(id) ?? ids.set(id, newId()).get(id)!;
+      const newVersions = versions.filter((v) => !end || v.at < end).map((v) => ({ ...v, id: fresh(v.id) }));
+      const used = new Set(messages.slice(0, until).flatMap((m) => (m.body.type === "you" ? m.body.attachmentIds : [])));
+      const newAttachments = attachments.filter((a) => used.has(a.id)).map((a) => ({ ...a, id: fresh(a.id) }));
+      const newMessages = messages.slice(0, until).map((m): Message => {
+        const { body } = m;
+        const copy = { id: fresh(m.id), at: m.at };
+        if (body.type === "you") return { ...copy, body: { ...body, attachmentIds: body.attachmentIds.map(fresh) } };
+        if (body.type === "storyboard" || body.type === "film") return { ...copy, body: { ...body, versionId: fresh(body.versionId) } };
+        return { ...copy, body };
+      });
+
+      const name = `${film.name.replace(FORK, "").slice(0, 140)}`;
+      const count = get().films.filter((f) => f.name.startsWith(`${name} (fork`)).length;
+      const copy: Film = { ...film, id: newId(), name: `${name} (fork${count ? ` ${count + 1}` : ""})`, updatedAt: new Date().toISOString() };
+
+      // Films made in this browser are kept by version, so the copies need theirs too.
+      const newFiles: Record<string, string> = {};
+      for (const m of messages.slice(0, until)) {
+        if (m.body.type !== "film") continue;
+        for (const { frame } of m.body.files) {
+          const from = fileKey(m.body.versionId, frame);
+          const to = fileKey(fresh(m.body.versionId), frame);
+          if (files[from]) newFiles[to] = files[from];
+          const blob = files[from]?.startsWith("blob:") ? await findFile(from) : null;
+          if (blob) void keepFile(to, blob);
+        }
+      }
+      if (get().film?.id !== film.id || get().work) return;
+
+      leave();
+      set((s) => ({
+        film: copy,
+        films: [copy, ...s.films],
+        messages: newMessages,
+        versions: newVersions,
+        attachments: newAttachments,
+        files: { ...s.files, ...newFiles },
+        notice: "",
+        draft: emptyDraft(copy.style, copy.format, s.draft.ai),
+        panel: { ...s.panel, versionId: null, open: s.panel.open && newVersions.length > 0 },
+      }));
+      save(() => createFilm(copy));
+      // In parts, since pictures and storyboards can be large.
+      const parts = <T,>(list: T[], size: number) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
+      for (const some of parts(newAttachments, 4)) keep({ attachments: some });
+      for (const some of parts(newVersions, 5)) keep({ versions: some });
+      for (const some of parts(newMessages, 50)) keep({ messages: some });
+      window.history.pushState(null, "", `/films/${copy.id}`);
     },
 
     stop() {

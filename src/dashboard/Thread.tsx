@@ -10,7 +10,8 @@ import { SquareFill } from "@/ui/SquareFill";
 import { Card } from "@/ui/Card";
 import { humanDate } from "@/ui/dates";
 import { Download, WarningDiamond } from "@/ui/icons";
-import { LabMessage, ProgressLines, YourMessage } from "./messages";
+import { LabMessage, ProgressLines } from "./messages";
+import { Prompt } from "./Prompt";
 import { ShotList } from "./ShotList";
 import { fileKey, useStudio } from "./store";
 
@@ -144,7 +145,7 @@ function Body({ message, last, currentBoard }: { message: Message; last: boolean
 
   switch (body.type) {
     case "you":
-      return <YourMessage text={body.text} attachments={attachments.filter((a) => body.attachmentIds.includes(a.id))} />;
+      return <Prompt message={message} attachments={attachments.filter((a) => body.attachmentIds.includes(a.id))} more={!last} />;
     case "say":
       return (
         <LabMessage>
