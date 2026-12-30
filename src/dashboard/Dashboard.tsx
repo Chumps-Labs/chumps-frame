@@ -48,6 +48,7 @@ export function Dashboard() {
   const versions = useStudio((s) => s.versions.length);
   const panelOpen = useStudio((s) => s.panel.open);
   const status = useStudio((s) => s.studio);
+  const snow = usePreferences((s) => s.snow);
   const sidebarWidth = usePreferences((s) => s.sidebarWidth);
   const filmWidth = usePreferences((s) => s.filmWidth);
   const setPreferences = usePreferences((s) => s.set);
@@ -193,7 +194,7 @@ export function Dashboard() {
 
         <main id="main" className="on-ground @container relative isolate flex min-w-0 flex-1 flex-col lg:min-w-[380px]">
           {/* One snowfall behind everything, so it goes on while a film is made. */}
-          <PixelSnow busy={working} />
+          {snow && <PixelSnow busy={working} />}
           <div className="flex min-h-14 flex-none items-center gap-2 px-3 pt-2">
             <span className={sidebar ? "lg:hidden" : ""}>
               <IconButton

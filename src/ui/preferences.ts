@@ -11,6 +11,8 @@ interface Preferences {
   sound: boolean;
   /** Clicks and buzzes when something is tapped. */
   taps: boolean;
+  /** Falling snow behind the dashboard. */
+  snow: boolean;
   style: StyleId;
   format: Format;
   /** Who plans films. Empty until chosen; then the first ready one is used. */
@@ -26,6 +28,7 @@ export const usePreferences = create<Preferences>()(
     (set) => ({
       sound: false,
       taps: true,
+      snow: true,
       style: "custom",
       format: "16:9",
       ai: "",
@@ -36,7 +39,7 @@ export const usePreferences = create<Preferences>()(
     {
       name: "chumps-preferences",
       skipHydration: true,
-      partialize: ({ sound, taps, style, format, ai, sidebarWidth, filmWidth }) => ({ sound, taps, style, format, ai, sidebarWidth, filmWidth }),
+      partialize: ({ sound, taps, snow, style, format, ai, sidebarWidth, filmWidth }) => ({ sound, taps, snow, style, format, ai, sidebarWidth, filmWidth }),
     },
   ),
 );

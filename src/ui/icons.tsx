@@ -19,6 +19,7 @@ export { Pencil } from "pixelarticons/react/Pencil.js";
 export { Play } from "pixelarticons/react/Play.js";
 export { Plus } from "pixelarticons/react/Plus.js";
 export { Settings2 } from "pixelarticons/react/Settings2.js";
+export { Snowflake } from "pixelarticons/react/Snowflake.js";
 export { Trash } from "pixelarticons/react/Trash.js";
 export { Undo } from "pixelarticons/react/Undo.js";
 export { Video } from "pixelarticons/react/Video.js";

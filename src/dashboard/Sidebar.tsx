@@ -4,7 +4,8 @@ import Link from "next/link";
 import { AppIcon } from "@/mascot/AppIcon";
 import { Button, IconButton, PixelButton } from "@/ui/Button";
 import { dayGroup, humanDate, type DayGroup } from "@/ui/dates";
-import { Layout, Plus, Settings2 } from "@/ui/icons";
+import { Layout, Plus, Settings2, Snowflake } from "@/ui/icons";
+import { usePreferences } from "@/ui/preferences";
 import { SquareFill } from "@/ui/SquareFill";
 import { useStudio } from "./store";
 
@@ -22,6 +23,8 @@ export function Sidebar({ onHide, onSettings, onChoose }: SidebarProps) {
   const state = useStudio((s) => s.filmsState);
   const current = useStudio((s) => s.film?.id);
   const working = useStudio((s) => Boolean(s.work));
+  const snow = usePreferences((s) => s.snow);
+  const setPreferences = usePreferences((s) => s.set);
   const { start } = useStudio.getState();
 
   return (
@@ -85,13 +88,25 @@ export function Sidebar({ onHide, onSettings, onChoose }: SidebarProps) {
         })}
       </nav>
 
-      <div className="border-t border-line p-3">
+      <div className="flex items-center gap-1 border-t border-line p-3">
         <PixelButton
           onClick={onSettings}
-          className="flex min-h-11 w-full items-center gap-2 px-3 text-left font-medium"
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-3 text-left font-medium"
         >
           <Settings2 className="icon" aria-hidden />
           Settings
+        </PixelButton>
+        <PixelButton
+          role="switch"
+          aria-checked={snow}
+          aria-label="Snow"
+          title={snow ? "Turn the snow off" : "Turn the snow on"}
+          data-tap="tick"
+          onClick={() => setPreferences({ snow: !snow })}
+          className="flex min-h-11 flex-none items-center gap-2 px-2"
+        >
+          <Snowflake className={`icon ${snow ? "" : "text-ink-2 opacity-60"}`} aria-hidden />
+          <span aria-hidden className="pixel-switch" />
         </PixelButton>
       </div>
     </aside>
