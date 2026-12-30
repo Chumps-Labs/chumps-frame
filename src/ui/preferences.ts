@@ -15,7 +15,10 @@ interface Preferences {
   format: Format;
   /** Who plans films. Empty until chosen; then the first ready one is used. */
   ai: AiId | "";
-  set: (next: Partial<Pick<Preferences, "sound" | "taps" | "style" | "format" | "ai">>) => void;
+  /** Widths of the dashboard columns in px. 0 is the default. */
+  sidebarWidth: number;
+  filmWidth: number;
+  set: (next: Partial<Omit<Preferences, "set">>) => void;
 }
 
 export const usePreferences = create<Preferences>()(
@@ -26,12 +29,14 @@ export const usePreferences = create<Preferences>()(
       style: "custom",
       format: "16:9",
       ai: "",
+      sidebarWidth: 0,
+      filmWidth: 0,
       set: (next) => set(next),
     }),
     {
       name: "chumps-preferences",
       skipHydration: true,
-      partialize: ({ sound, taps, style, format, ai }) => ({ sound, taps, style, format, ai }),
+      partialize: ({ sound, taps, style, format, ai, sidebarWidth, filmWidth }) => ({ sound, taps, style, format, ai, sidebarWidth, filmWidth }),
     },
   ),
 );

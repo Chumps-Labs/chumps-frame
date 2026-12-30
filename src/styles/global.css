@@ -621,6 +621,48 @@ button {
   stroke-width: 2px;
 }
 
+/* The edge between two dashboard columns: a thin line with a wide place to grab. */
+.resize-handle {
+  position: relative;
+  z-index: 20;
+  display: none;
+  width: 0;
+  flex: none;
+  touch-action: none;
+}
+@media (min-width: 1024px) {
+  .resize-handle {
+    display: block;
+  }
+}
+.resize-handle::before {
+  content: "";
+  position: absolute;
+  inset: 0 -6px;
+  cursor: col-resize;
+}
+.resize-handle::after {
+  content: "";
+  position: absolute;
+  inset: 0 -1.5px;
+  background: var(--blue);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--t-quick) linear;
+}
+.resize-handle:hover::after,
+.resize-handle:focus-visible::after,
+.resize-handle[data-busy]::after {
+  opacity: 1;
+}
+.resize-handle:focus-visible {
+  outline: none;
+}
+html[data-resizing] {
+  cursor: col-resize;
+  user-select: none;
+}
+
 /* A handwritten aside. */
 .note {
   color: #3a419c;
