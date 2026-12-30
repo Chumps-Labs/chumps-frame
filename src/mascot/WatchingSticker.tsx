@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { EASE, gsap, reducedMotion, T } from "@/ui/motion";
+import { followPointer } from "@/ui/pointer";
 import { Sticker } from "@/ui/Sticker";
 import type { Look } from "./looks";
 import { faceArt, FACE_EYES } from "./posters";
@@ -27,27 +28,32 @@ export function WatchingSticker({ look = "fur", width, tilt = 0, peel = false, k
   useEffect(() => {
     const el = root.current;
     if (!el || !awake || reducedMotion()) return;
-    const pupils = [...el.querySelectorAll<HTMLElement>("[data-pupil]")];
     const reach = width * eyes.reach;
-    const moves = pupils.map((pupil) => ({
-      x: gsap.quickTo(pupil, "x", { duration: T.move, ease: EASE.settle }),
-      y: gsap.quickTo(pupil, "y", { duration: T.move, ease: EASE.settle }),
-    }));
-    const follow = (event: PointerEvent) => {
+    let pupils: HTMLElement[] = [];
+    let moves: { x: gsap.QuickToFunc; y: gsap.QuickToFunc }[] = [];
+    const follow = (px: number, py: number) => {
+      // The pupils arrive with the picture, once the sticker is near the screen.
+      if (!pupils.length) {
+        pupils = [...el.querySelectorAll<HTMLElement>("[data-pupil]")];
+        moves = pupils.map((pupil) => ({
+          x: gsap.quickTo(pupil, "x", { duration: T.move, ease: EASE.settle }),
+          y: gsap.quickTo(pupil, "y", { duration: T.move, ease: EASE.settle }),
+        }));
+      }
       const box = (el.querySelector(".sticker-body") ?? el).getBoundingClientRect();
       moves.forEach((move, i) => {
         const eye = eyes.centres[i];
-        const dx = event.clientX - (box.left + box.width * eye.x);
-        const dy = event.clientY - (box.top + box.height * eye.y);
+        const dx = px - (box.left + box.width * eye.x);
+        const dy = py - (box.top + box.height * eye.y);
         const far = Math.hypot(dx, dy) || 1;
         const pull = Math.min(1, far / 120) * reach;
         move.x((dx / far) * pull);
         move.y((dy / far) * pull);
       });
     };
-    window.addEventListener("pointermove", follow, { passive: true });
+    const stop = followPointer(el, follow);
     return () => {
-      window.removeEventListener("pointermove", follow);
+      stop();
       gsap.killTweensOf(pupils);
     };
   }, [awake, eyes, width]);

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { EASE, gsap, reducedMotion } from "@/ui/motion";
+import { followPointer } from "@/ui/pointer";
 import { tap } from "@/ui/sound";
 import { LOOKS } from "./looks";
 import { faceArt, FACE_EYES } from "./posters";
@@ -44,25 +45,25 @@ export function BouncingFace({ onLand, className = "" }: { onLand?: () => void; 
       x: gsap.quickTo(pupil, "x", { duration: 0.24, ease: EASE.settle }),
       y: gsap.quickTo(pupil, "y", { duration: 0.24, ease: EASE.settle }),
     }));
-    const follow = (event: PointerEvent) => {
+    const follow = (px: number, py: number) => {
       const box = face.getBoundingClientRect();
       moves.forEach((move, i) => {
         const eye = eyes.current.centres[i];
-        const dx = event.clientX - (box.left + box.width * eye.x);
-        const dy = event.clientY - (box.top + box.height * eye.y);
+        const dx = px - (box.left + box.width * eye.x);
+        const dy = py - (box.top + box.height * eye.y);
         const far = Math.hypot(dx, dy) || 1;
         const pull = Math.min(1, far / 120) * el.offsetWidth * eyes.current.reach;
         move.x((dx / far) * pull);
         move.y((dy / far) * pull);
       });
     };
-    window.addEventListener("pointermove", follow, { passive: true });
+    const stop = followPointer(el, follow);
 
     if (calm) {
       // Nothing moves by itself. A tap still changes the style.
       el.addEventListener("click", next);
       return () => {
-        window.removeEventListener("pointermove", follow);
+        stop();
         el.removeEventListener("click", next);
       };
     }
@@ -142,7 +143,7 @@ export function BouncingFace({ onLand, className = "" }: { onLand?: () => void; 
       move?.kill();
       window.clearTimeout(blink);
       gsap.killTweensOf([face, middle, ground, ...pupils]);
-      window.removeEventListener("pointermove", follow);
+      stop();
       el.removeEventListener("pointerenter", enter);
       el.removeEventListener("pointerleave", leave);
       el.removeEventListener("click", click);
