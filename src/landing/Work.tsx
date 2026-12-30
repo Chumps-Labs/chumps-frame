@@ -6,7 +6,7 @@ import { Brackets } from "@/ui/Brackets";
 import { useReducedMotion } from "@/ui/motion";
 import { VideoPlayer, type VideoHandle } from "@/ui/VideoPlayer";
 import { WORK, type WorkClip } from "./clips";
-import { useNear } from "./useNear";
+import { useNear } from "@/ui/useNear";
 
 function Choice({ clip, chosen, onChoose }: { clip: WorkClip; chosen: boolean; onChoose: () => void }) {
   return (

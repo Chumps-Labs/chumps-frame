@@ -17,10 +17,11 @@ interface WatchingStickerProps {
   /** Eyes shut until someone comes near. */
   sleeps?: boolean;
   className?: string;
+  first?: boolean;
 }
 
 /** The mascot as a sticker, made of anything. Its pupils follow the pointer. */
-export function WatchingSticker({ look = "fur", width, tilt = 0, peel = false, keep, sleeps = false, className = "" }: WatchingStickerProps) {
+export function WatchingSticker({ look = "fur", width, tilt = 0, peel = false, keep, sleeps = false, className = "", first = false }: WatchingStickerProps) {
   const root = useRef<HTMLDivElement>(null);
   const eyes = FACE_EYES[look];
   const [awake, setAwake] = useState(!sleeps);
@@ -68,7 +69,7 @@ export function WatchingSticker({ look = "fur", width, tilt = 0, peel = false, k
       onPointerEnter={() => setAwake(true)}
       onPointerLeave={() => sleeps && setAwake(false)}
     >
-      <Sticker src={faceArt(look, !awake)} width={width} tilt={tilt} peel={peel} keep={keep}>
+      <Sticker src={faceArt(look, !awake)} width={width} tilt={tilt} peel={peel} keep={keep} first={first}>
         {awake &&
           eyes.centres.map((eye) => (
             <span

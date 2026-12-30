@@ -13,7 +13,7 @@ import { Tabs } from "@/ui/Tabs";
 import { VideoPlayer, type VideoHandle } from "@/ui/VideoPlayer";
 import { CHARACTER, SHOTS, shotSeconds, shotStill } from "./clips";
 import { ExampleBrand } from "./ExampleBrand";
-import { useNear } from "./useNear";
+import { useNear } from "@/ui/useNear";
 
 /** One example, told with the real dashboard parts. Each entry is a moment and how long it stays. It waits at "words" until someone presses Send. */
 const SCRIPT = [

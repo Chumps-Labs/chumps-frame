@@ -240,7 +240,7 @@ export function Dashboard() {
             <div className="scroll-thin flex flex-1 flex-col overflow-y-auto">
               <PixelSnow />
               <div className="m-auto w-full max-w-[760px] px-4 pt-2 pb-[6vh]">
-                <WatchingSticker width={184} tilt={-4} className="-ml-6" />
+                <WatchingSticker first width={184} tilt={-4} className="-ml-6" />
                 <h1 className="mt-1 mb-6 text-[clamp(32px,7cqw,56px)] tracking-[-0.045em]">What are we launching?</h1>
                 {composer}
               </div>
