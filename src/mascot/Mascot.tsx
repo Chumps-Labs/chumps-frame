@@ -7,7 +7,7 @@ import type { MascotScene } from "./MascotScene";
 import { createRipple } from "./ripple";
 import type { Wave } from "./wave";
 import { tap } from "@/ui/sound";
-import { heroArt } from "./posters";
+import { heroArt, heroSmall } from "./posters";
 
 const BEST_RATIO = 1.75;
 /** The typeface the hero heading wears in each style. */
@@ -322,18 +322,20 @@ export function Mascot({ style, onNext, onWave, className = "" }: MascotProps) {
       className={`relative select-none ${className}`}
       style={{ touchAction: "pan-y" }}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        ref={poster}
-        data-loads="poster"
-        src={heroArt(style)}
-        alt=""
-        width={1188}
-        height={936}
-        fetchPriority="high"
-        draggable={false}
-        className={`absolute inset-0 size-full object-contain ${live ? "invisible" : ""}`}
-      />
+      <picture>
+        <source media="(max-width: 1023px)" type="image/avif" srcSet={heroSmall(style)} />
+        <img
+          ref={poster}
+          data-loads="poster"
+          src={heroArt(style)}
+          alt=""
+          width={1188}
+          height={936}
+          fetchPriority="high"
+          draggable={false}
+          className={`absolute inset-0 size-full object-contain ${live ? "invisible" : ""}`}
+        />
+      </picture>
       <canvas ref={canvas} aria-hidden className={`mascot-canvas ${live ? "" : "invisible"}`} />
       <canvas ref={wave} width={0} height={0} aria-hidden className="mascot-canvas" />
     </div>
