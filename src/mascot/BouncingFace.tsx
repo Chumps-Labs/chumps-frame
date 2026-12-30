@@ -167,8 +167,8 @@ export function BouncingFace({ onLand, className = "" }: { onLand?: () => void; 
                 key={`${id}${closed}`}
                 src={faceArt(id, closed)}
                 alt=""
-                width={520}
-                height={520}
+                width={360}
+                height={360}
                 draggable={false}
                 className={`absolute inset-0 size-full ${id === look && closed === shut ? "" : "opacity-0"}`}
               />

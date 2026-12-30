@@ -1,8 +1,8 @@
 import type { HouseStyleId } from "@/presets/styles";
 import type { Look } from "./looks";
 
-/** Browsers keep these pictures for a day. Raise this when they are drawn again, so everyone gets the new ones. */
-const DRAWN = 5;
+/** Browsers keep these pictures for a year. Raise this when they are drawn again, so everyone gets the new ones. */
+const DRAWN = 6;
 const art = (name: string) => `/mascot/${name}.webp?v=${DRAWN}`;
 
 /** Still renders of the same Three.js scene. They load first, and stay if WebGL is missing. */
