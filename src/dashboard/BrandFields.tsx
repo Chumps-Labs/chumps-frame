@@ -29,7 +29,7 @@ export function BrandFields({ board, screens, locked, onEdit: edit }: BrandField
 
   return (
     <div className="grid gap-6">
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 @md:grid-cols-2">
         <label className="grid content-start gap-1">
           <span className="font-medium">Name</span>
           <input
@@ -99,7 +99,7 @@ export function BrandFields({ board, screens, locked, onEdit: edit }: BrandField
       <div>
         <h2 className="text-[17px] font-medium tracking-normal">Screens</h2>
         {screens.length ? (
-          <ul className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <ul className="mt-2 grid grid-cols-2 gap-3 @md:grid-cols-3">
             {screens.map((picture, i) => (
               <li key={picture.id}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}

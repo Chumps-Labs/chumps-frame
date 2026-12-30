@@ -7,6 +7,7 @@ import { isStyleId } from "@/presets/styles";
 import { Button, IconButton } from "@/ui/Button";
 import { Layout } from "@/ui/icons";
 import { useLoadPreferences, usePreferences } from "@/ui/preferences";
+import { ResizeHandle } from "@/ui/ResizeHandle";
 import { Composer } from "./Composer";
 import { PixelSnow } from "./PixelSnow";
 import { PreviewPanel } from "./PreviewPanel";
@@ -15,6 +16,11 @@ import { Sidebar } from "./Sidebar";
 import { StatusBar } from "./StatusBar";
 import { chosenAi, useStudio } from "./store";
 import { Thread } from "./Thread";
+
+/** The conversation never gets narrower than this, in px. Matches `lg:min-w-` on it. */
+const CHAT = 380;
+/** Nor the film panel than this. */
+const FILM = 340;
 
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || /^(?:INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
@@ -38,6 +44,10 @@ export function Dashboard() {
   const versions = useStudio((s) => s.versions.length);
   const panelOpen = useStudio((s) => s.panel.open);
   const status = useStudio((s) => s.studio);
+  const sidebarWidth = usePreferences((s) => s.sidebarWidth);
+  const filmWidth = usePreferences((s) => s.filmWidth);
+  const setPreferences = usePreferences((s) => s.set);
+  const filming = panelOpen && versions > 0;
   const studio = useStudio.getState();
 
   useEffect(() => {
@@ -150,15 +160,34 @@ export function Dashboard() {
       }}
     >
       <div className="flex min-h-0 flex-1">
-        {sidebar && <div className="hidden flex-none lg:block">{side}</div>}
+        {sidebar && (
+          <>
+            <div id="sidebar" className="hidden w-(--sidebar,260px) min-w-[200px] shrink lg:block">
+              {side}
+            </div>
+            <ResizeHandle
+              label="Sidebar width"
+              controls="sidebar"
+              side="left"
+              variable="--sidebar"
+              width={sidebarWidth}
+              min={200}
+              max={440}
+              keep={CHAT}
+              yields={{ id: "film-column", min: FILM }}
+              onWidth={(width) => setPreferences({ sidebarWidth: width })}
+              onCollapse={() => setSidebar(false)}
+            />
+          </>
+        )}
         {drawer && (
           <div className="fixed inset-0 z-50 flex lg:hidden">
-            {side}
+            <div className="w-[280px] max-w-[85vw]">{side}</div>
             <button type="button" aria-label="Close menu" className="flex-1 bg-ink/50" onClick={() => setDrawer(false)} />
           </div>
         )}
 
-        <main id="main" className="on-ground relative isolate flex min-w-0 flex-1 flex-col">
+        <main id="main" className="on-ground @container relative isolate flex min-w-0 flex-1 flex-col lg:min-w-[380px]">
           <div className="flex min-h-14 flex-none items-center gap-2 px-3 pt-2">
             <span className={sidebar ? "lg:hidden" : ""}>
               <IconButton
@@ -208,7 +237,7 @@ export function Dashboard() {
               <PixelSnow />
               <div className="m-auto w-full max-w-[760px] px-4 pt-2 pb-[6vh]">
                 <WatchingSticker width={184} tilt={-4} className="-ml-6" />
-                <h1 className="mt-1 mb-6 text-[clamp(34px,4.6vw,56px)] tracking-[-0.045em]">What are we launching?</h1>
+                <h1 className="mt-1 mb-6 text-[clamp(32px,7cqw,56px)] tracking-[-0.045em]">What are we launching?</h1>
                 {composer}
               </div>
             </div>
@@ -221,7 +250,25 @@ export function Dashboard() {
           )}
         </main>
 
-        <PreviewPanel />
+        {filming && (
+          <>
+            <ResizeHandle
+              label="Film panel width"
+              controls="film-column"
+              side="right"
+              variable="--film"
+              width={filmWidth}
+              min={FILM}
+              max={1400}
+              keep={CHAT}
+              onWidth={(width) => setPreferences({ filmWidth: width })}
+              onCollapse={() => studio.setPanel({ open: false })}
+            />
+            <div id="film-column" className="lg:w-(--film,42%) lg:min-w-[340px] lg:shrink-[999]">
+              <PreviewPanel />
+            </div>
+          </>
+        )}
       </div>
       <StatusBar />
       <Settings open={settings} onClose={() => setSettings(false)} />

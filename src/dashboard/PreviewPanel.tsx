@@ -28,7 +28,7 @@ function VersionMenu({ version }: { version: Version }) {
   return (
     <Popover
       label={`Version ${version.number}. Show all versions`}
-      panelClassName="top-[calc(100%+4px)] left-0 max-h-80 w-72 overflow-y-auto p-2 scroll-thin"
+      panelClassName="top-[calc(100%+4px)] right-0 max-h-80 w-72 overflow-y-auto p-2 scroll-thin"
       triggerClassName="inline-flex min-h-10 items-center gap-1 px-2 text-base font-medium"
       trigger={
         <>
@@ -143,8 +143,7 @@ export function PreviewPanel() {
   return (
     <aside
       aria-label="Film"
-      // On a laptop screen the panel takes less, so the chat and storyboard are not squeezed.
-      className="fixed inset-0 z-40 flex flex-col bg-surface lg:static lg:z-auto lg:w-[40%] lg:max-w-[820px] lg:border-l lg:border-line xl:w-[46%]"
+      className="fixed inset-0 z-40 flex flex-col bg-surface lg:static lg:z-auto lg:h-full lg:border-l lg:border-line"
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 pt-3">
         <Tabs id="film" label="Film" tabs={TABS} value={panel.tab} onChange={(tab) => setPanel({ tab })} />
@@ -169,7 +168,7 @@ export function PreviewPanel() {
         role="tabpanel"
         id="film-panel"
         aria-labelledby={`film-tab-${panel.tab}`}
-        className="scroll-thin min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-8"
+        className="scroll-thin @container min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-8"
       >
         {panel.tab === "Preview" &&
           (version.board.engine ? (

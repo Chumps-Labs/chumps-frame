@@ -25,7 +25,7 @@ export function Sidebar({ onHide, onSettings, onChoose }: SidebarProps) {
   const { start } = useStudio.getState();
 
   return (
-    <aside aria-label="Sidebar" className="on-ground flex h-full w-[260px] flex-col border-r border-line bg-ground">
+    <aside aria-label="Sidebar" className="on-ground flex h-full w-full flex-col border-r border-line bg-ground">
       <div className="flex items-center gap-1 pt-3 pr-2 pb-3 pl-4">
         <Link href="/" className="flex min-w-0 items-center gap-2 rounded-lg text-base leading-tight font-semibold tracking-[-0.025em]">
           <AppIcon size={30} working={working} />
