@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // The development badge sat on top of the Settings button. Errors still show.
+  devIndicators: false,
   async headers() {
     return [
       {
