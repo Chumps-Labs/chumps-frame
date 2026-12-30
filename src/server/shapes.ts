@@ -138,6 +138,9 @@ export const changeShape = z.object({
     .max(20)
     .optional(),
   attachments: z.array(attachment).max(20).optional(),
+  remove: z
+    .object({ messages: z.array(id).max(2000).optional(), versions: z.array(id).max(2000).optional(), attachments: z.array(id).max(2000).optional() })
+    .optional(),
 });
 
 export const createShape = z.object({ id, name: z.string().min(1).max(160), style: styleId, format });

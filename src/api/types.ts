@@ -81,6 +81,8 @@ export interface FilmChange {
   messages?: Message[];
   versions?: Version[];
   attachments?: Attachment[];
+  /** Ids to take out, before anything above is added. */
+  remove?: { messages?: string[]; versions?: string[]; attachments?: string[] };
 }
 
 /** What the server read from a product page. */

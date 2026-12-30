@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Film, FilmChange, FilmRecord } from "@/api/types";
 import { getDb } from "@/db";
 import { attachments, films, messages, versions } from "@/db/schema";
@@ -67,6 +67,11 @@ export async function changeFilm(visitor: string, id: string, change: FilmChange
       .where(owned(visitor, id))
       .returning({ id: films.id });
     if (!updated.length) return false;
+
+    const { remove } = change;
+    if (remove?.messages?.length) await tx.delete(messages).where(and(eq(messages.filmId, id), inArray(messages.id, remove.messages)));
+    if (remove?.versions?.length) await tx.delete(versions).where(and(eq(versions.filmId, id), inArray(versions.id, remove.versions)));
+    if (remove?.attachments?.length) await tx.delete(attachments).where(and(eq(attachments.filmId, id), inArray(attachments.id, remove.attachments)));
 
     for (const m of change.messages ?? []) {
       await tx

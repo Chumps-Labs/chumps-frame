@@ -55,6 +55,8 @@ export async function readFilm(visitor: string, id: string): Promise<FilmRecord 
   return { film, messages, versions, attachments };
 }
 
+const without = <T extends { id: string }>(have: T[], ids: string[] | undefined): T[] => (ids?.length ? have.filter((item) => !ids.includes(item.id)) : have);
+
 /** Replaces entries with the same id and adds the rest, keeping their order. */
 function merge<T extends { id: string }>(have: T[], next: T[] | undefined): T[] {
   if (!next?.length) return have;
@@ -67,11 +69,11 @@ export async function changeFilm(visitor: string, id: string, change: FilmChange
   return inTurn(id, async () => {
     const stored = await mine(visitor, id);
     if (!stored) return false;
-    const { name, style, format } = change;
+    const { name, style, format, remove } = change;
     stored.film = { ...stored.film, ...(name && { name }), ...(style && { style }), ...(format && { format }), updatedAt: new Date().toISOString() };
-    stored.messages = merge<Message>(stored.messages, change.messages);
-    stored.versions = merge<Version>(stored.versions, change.versions).sort((a, b) => a.number - b.number);
-    stored.attachments = merge<Attachment>(stored.attachments, change.attachments);
+    stored.messages = merge<Message>(without(stored.messages, remove?.messages), change.messages);
+    stored.versions = merge<Version>(without(stored.versions, remove?.versions), change.versions).sort((a, b) => a.number - b.number);
+    stored.attachments = merge<Attachment>(without(stored.attachments, remove?.attachments), change.attachments);
     await writeJson(file(id), stored);
     return true;
   });
