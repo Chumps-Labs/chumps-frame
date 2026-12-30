@@ -16,6 +16,7 @@ const SKY_LOW = ["#101a45", "#14204f", "#1a295f", "#223472"].map(rgb);
 const HILLS = ["#2b3f80", "#3a5196", "#5068ae"].map(rgb);
 const SNOW = ["#6c86c9", "#7d97d6", "#93abe2", "#afc3ee"].map(rgb);
 const FUR = ["#142c8c", "#1c3cb4", "#2a4fdc", "#3a62f2", "#5d82fb", "#86a4ff"].map(rgb);
+const BARK = ["#2f1b1c", "#452a24", "#5e3a2a", "#7a4c34", "#94633f"].map(rgb);
 const FIRE = ["", "#5a1410", "#8c1f12", "#c43614", "#ee5a18", "#ff8a24", "#ffb63c", "#ffdc6e", "#fff4c2"].map((c) => (c ? pack(rgb(c)) : 0));
 const WHITE = rgb("#ffffff");
 const OUTLINE = rgb("#0f1f66");
@@ -141,7 +142,7 @@ export function paintNight(pixels: Uint32Array, cols: number, rows: number): Nig
     }
   }
 
-  /* The camp: someone squatting by the fire, warming their hands. */
+  /* The camp: someone sitting on a log by the fire, warming their hands. */
   const who = { x: camp - 21, y: floor + 11 };
   const fire = { x: camp + 25, y: floor + 11 };
   const stroke = (x0: number, y0: number, x1: number, y1: number, r: number, from: number, flat: boolean) => {
@@ -164,22 +165,47 @@ export function paintNight(pixels: Uint32Array, cols: number, rows: number): Nig
   const shade = (x: number, y: number, wide: number) => {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -wide; dx <= wide; dx++) if (Math.abs(dx) < wide - Math.abs(dy) * 3 || hash(dx, dy) > 0.5) put(x + dx, y + dy, rgb("#465fa8"), true);
   };
-  shade(who.x, who.y + 1, 19);
+  shade(who.x - 2, who.y + 1, 27);
   shade(fire.x, fire.y + 2, 15);
   const { x: wx, y: wy } = who;
-  // Squatting: a low round body, knees out and up on both sides, feet flat below them.
-  for (let y = -21; y <= -3; y++) {
-    const half = Math.round(8 + Math.sin(((y + 21) / 18) * Math.PI * 0.62) * 3.4);
-    for (let x = -half; x <= half; x++) put(wx + x, wy + y, FUR[clamp(1 + (hash(x, y) > 0.62 ? 1 : 0) - (Math.abs(x) > half - 2 ? 1 : 0), 0, 5)], true);
+  /** The top of the log, where the body rests. */
+  const seat = wy - 10;
+
+  /* The log: ridged bark, snow left along the top, and a sawn end with rings towards the fire. */
+  const log = { left: wx - 26, right: wx + 19, mid: wy - 5, half: 5.5 };
+  for (let x = log.left; x <= log.right; x++) {
+    // The far end is broken off, not sawn.
+    const ragged = x < log.left + 3 ? Math.round(hash(x, 5) * 3) : 0;
+    const bump = hash(Math.floor(x / 5), 8) > 0.6 ? 1 : 0;
+    for (let y = Math.round(-log.half) - bump + ragged; y <= log.half - ragged; y++) {
+      const round = 3 - ((y + log.half) / (log.half * 2)) * 3;
+      const ridge = hash(Math.floor((x + (y & 1) * 3) / 6), y) > 0.66 ? -1 : 0;
+      put(x, log.mid + y, BARK[clamp(Math.round(round + ridge + (hash(x, y) - 0.5) * 0.7), 0, 4)], true);
+    }
+    if (hash(Math.floor(x / 4), 31) > 0.42) for (let y = 0; y < 2; y++) put(x, log.mid - Math.round(log.half) - bump + y, y ? rgb("#d3e0fb") : WHITE, true);
+  }
+  for (let i = 0; i < 7; i++) for (let x = 0; x < 3; x++) put(log.left + 7 - Math.round(i * 0.5) + x, log.mid - 5 - i, i === 6 ? WHITE : BARK[x === 0 ? 3 : 2 - (x >> 1)], true);
+  for (let y = -6; y <= 6; y++) {
+    for (let x = -4; x <= 4; x++) {
+      const d = Math.hypot(x / 3.6, y / 6);
+      if (d > 1.04) continue;
+      put(log.right + x, log.mid + y, d > 0.84 ? BARK[1] : rgb(["#e2b07c", "#c98f5c", "#e2b07c", "#c98f5c", "#d9a26c"][Math.floor(d * 5)]), true);
+    }
+  }
+
+  // Sitting: a round body on the log, thighs towards us, shins hanging down in front of the bark.
+  for (let y = -20; y <= 1; y++) {
+    const half = Math.round(8 + Math.sin(((y + 20) / 21) * Math.PI * 0.62) * 3.4);
+    for (let x = -half; x <= half; x++) put(wx + x, seat + y, FUR[clamp(1 + (hash(x, y) > 0.62 ? 1 : 0) - (Math.abs(x) > half - 2 ? 1 : 0), 0, 5)], true);
   }
   for (const side of [-1, 1]) {
-    limb(wx + side * 12, wy - 11, wx + side * 10, wy - 3, 2.3, 1);
-    limb(wx + side * 5, wy - 5, wx + side * 12, wy - 12, 2.9, 2);
+    limb(wx + side * 7, seat + 1, wx + side * 8, wy - 1, 2.4, 1);
+    limb(wx + side * 4, seat - 2, wx + side * 7, seat, 3.1, 2);
   }
-  for (const [bx, bw] of [[wx - 14, 8], [wx + 7, 8]]) for (let y = -2; y <= 0; y++) for (let x = 0; x < bw + (y === 0 ? 1 : 0); x++) put(bx + x, wy + y, rgb(y === 0 ? "#0c1330" : "#1a2450"), true);
+  for (const [bx, bw] of [[wx - 13, 8], [wx + 5, 8]]) for (let y = 0; y <= 3; y++) for (let x = 0; x < bw + (y > 1 ? 1 : 0); x++) put(bx + x, wy + y, rgb(y === 3 ? "#0c1330" : y === 0 ? "#e8effe" : "#2b3a7a"), true);
 
   /* The head: a square, puffy ball of blue fur. */
-  const head = { x: wx, y: wy - 38, w: 20, h: 18 };
+  const head = { x: wx, y: seat - 35, w: 20, h: 18 };
   for (let y = -head.h - 2; y <= head.h + 2; y++) {
     for (let x = -head.w - 2; x <= head.w + 2; x++) {
       const round = (Math.abs(x / head.w) ** 4 + Math.abs(y / head.h) ** 4) ** 0.25;
@@ -301,16 +327,16 @@ export function paintNight(pixels: Uint32Array, cols: number, rows: number): Nig
       face(time, look);
 
       /* A red scarf, its loose end out in the wind. */
-      for (let x = -11; x <= 11; x++) for (let y = 0; y < 3; y++) put(who.x + x, who.y - 20 + y + (Math.abs(x) > 8 ? -1 : 0), SCARF[(x + y) % 5 === 0 ? 1 : 0]);
+      for (let x = -11; x <= 11; x++) for (let y = 0; y < 3; y++) put(who.x + x, seat - 17 + y + (Math.abs(x) > 8 ? -1 : 0), SCARF[(x + y) % 5 === 0 ? 1 : 0]);
       for (let i = 0; i < 15; i++) {
         const lift = Math.round(Math.sin(time * 6 - i * 0.55) * (i / 15) * (1 + wind * 2) + i * (0.5 - wind * 0.45));
-        for (let y = 0; y < 3; y++) put(who.x - 11 - i, who.y - 20 + y + lift, SCARF[i % 5 === 4 || y === 2 ? 1 : 0]);
+        for (let y = 0; y < 3; y++) put(who.x - 11 - i, seat - 17 + y + lift, SCARF[i % 5 === 4 || y === 2 ? 1 : 0]);
       }
       /* Hands out to the fire. They rub now and then. */
       const rub = Math.sin(time * 0.9) > 0.3 ? Math.round(Math.sin(time * 9)) : 0;
-      for (const [sx, sy, hx, hy, tone] of [[8, -16, 24, -15 - rub, 1], [6, -13, 22, -10 + rub, 2]]) {
-        limb(who.x + sx, who.y + sy, who.x + hx, who.y + hy, 1.9, tone);
-        stroke(who.x + hx, who.y + hy, who.x + hx + 1, who.y + hy, 2.3, 4, false);
+      for (const [sx, sy, hx, hy, tone] of [[8, -13, 24, -10 - rub, 1], [6, -10, 22, -5 + rub, 2]]) {
+        limb(who.x + sx, seat + sy, who.x + hx, seat + hy, 1.9, tone);
+        stroke(who.x + hx, seat + hy, who.x + hx + 1, seat + hy, 2.3, 4, false);
       }
 
       const flicker = 0.86 + Math.sin(time * 11) * 0.05 + Math.sin(time * 5.3) * 0.06 + Math.random() * 0.05;
