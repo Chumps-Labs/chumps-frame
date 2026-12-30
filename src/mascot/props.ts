@@ -28,7 +28,7 @@ class Helix extends THREE.Curve<THREE.Vector3> {
 }
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-const wire = (radius = 0.04) => new THREE.TubeGeometry(new Helix(), 260, radius, 14);
+const wire = (radius = 0.04) => new THREE.TubeGeometry(new Helix(), 176, radius, 10);
 const ball = (radius: number) => new THREE.SphereGeometry(radius, 48, 34);
 
 function mesh(geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], at?: THREE.Vector3, parent?: THREE.Object3D): THREE.Mesh {
@@ -62,12 +62,12 @@ function star(points: number, outer: number, inner: number): THREE.Shape {
 const penned = (shape: THREE.Shape, z: number, width: number) =>
   new THREE.TubeGeometry(new THREE.CatmullRomCurve3(shape.getPoints().map((p) => v(p.x, p.y, z)), true, "catmullrom", 0.05), 120, width, 7, true);
 
-function fur(): PropSet {
+function fur(light: boolean): PropSet {
   const puff = (radius: number, root: string, mid: string, tip: string) =>
-    createFur(new THREE.SphereGeometry(radius, 36, 26), { root, mid, tip, length: radius * 0.36, density: 66, shells: 26 });
+    createFur(new THREE.SphereGeometry(radius, 28, 20), { root, mid, tip, length: radius * 0.36, density: 66, shells: light ? 16 : 26 });
   const orange = puff(0.31, "#8a2703", "#ff7420", "#ffcf97");
   const blue = puff(0.17, "#0b1a66", "#3560f7", "#a9c1ff");
-  return { items: [orange.mesh, blue.mesh, mesh(new THREE.SphereGeometry(0.29, 64, 44), chrome()), mesh(wire(), chrome())], fur: [orange, blue] };
+  return { items: [orange.mesh, blue.mesh, mesh(new THREE.SphereGeometry(0.29, 48, 32), chrome()), mesh(wire(), chrome())], fur: [orange, blue] };
 }
 
 /** A shaded ball, a star, a red pencil and a scribbled spring. */
@@ -275,6 +275,6 @@ function machine(): PropSet {
   };
 }
 
-const BUILDERS: Record<Look, () => PropSet> = { fur, draw, sew, print, build, pour, machine };
+const BUILDERS: Record<Look, (light: boolean) => PropSet> = { fur, draw, sew, print, build, pour, machine };
 
-export const buildProps = (look: Look): PropSet => BUILDERS[look]();
+export const buildProps = (look: Look, light = false): PropSet => BUILDERS[look](light);

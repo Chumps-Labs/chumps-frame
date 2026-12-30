@@ -8,6 +8,6 @@ import { pour } from "./pour";
 import { print } from "./print";
 import { sew } from "./sew";
 
-const BUILDERS: Record<Look, () => Suit> = { fur, draw, sew, print, build, pour, machine };
+const BUILDERS: Record<Look, (light: boolean) => Suit> = { fur, draw, sew, print, build, pour, machine };
 
-export const buildSuit = (look: Look): Suit => BUILDERS[look]();
+export const buildSuit = (look: Look, light = false): Suit => BUILDERS[look](light);
