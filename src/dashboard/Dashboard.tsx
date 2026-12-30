@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { WatchingSticker } from "@/mascot/WatchingSticker";
@@ -10,12 +11,14 @@ import { useLoadPreferences, usePreferences } from "@/ui/preferences";
 import { ResizeHandle } from "@/ui/ResizeHandle";
 import { Composer } from "./Composer";
 import { PixelSnow } from "./PixelSnow";
-import { PreviewPanel } from "./PreviewPanel";
-import { Settings } from "./Settings";
 import { Sidebar } from "./Sidebar";
 import { StatusBar } from "./StatusBar";
 import { chosenAi, useStudio } from "./store";
 import { Thread } from "./Thread";
+
+// Neither is on the first screen, so their code comes when they open.
+const PreviewPanel = dynamic(() => import("./PreviewPanel").then((m) => m.PreviewPanel), { ssr: false });
+const Settings = dynamic(() => import("./Settings").then((m) => m.Settings), { ssr: false });
 
 /** The conversation never gets narrower than this, in px. Matches `lg:min-w-` on it. */
 const CHAT = 380;
@@ -32,7 +35,8 @@ export function Dashboard() {
   const input = useRef<HTMLTextAreaElement>(null);
   const [sidebar, setSidebar] = useState(true);
   const [drawer, setDrawer] = useState(false);
-  const [settings, setSettings] = useState(false);
+  /** Empty until the settings are first asked for. */
+  const [settings, setSettings] = useState<boolean>();
   const [dropping, setDropping] = useState(false);
 
   const film = useStudio((s) => s.film);
@@ -271,7 +275,7 @@ export function Dashboard() {
         )}
       </div>
       <StatusBar />
-      <Settings open={settings} onClose={() => setSettings(false)} />
+      {settings !== undefined && <Settings open={settings} onClose={() => setSettings(false)} />}
     </div>
   );
 }
