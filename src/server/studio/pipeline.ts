@@ -96,7 +96,15 @@ async function asked<T>(session: Session, run: Run, name: string, input: object)
     if (outcome.status === "problems" && session.failure) throw new Error(session.failure);
     return outcome;
   } catch (error) {
-    throw session.failure && !run.signal.aborted ? new Error(session.failure) : error;
+    if (run.signal.aborted) throw error;
+    if (session.failure) throw new Error(session.failure);
+    // The engine names its own page and what was wrong with the answer. That is for the log; a person needs to know what to do.
+    if ((error as Error).message.startsWith("the model gave no usable answer")) {
+      console.warn((error as Error).message);
+      const who = AI_SHORT[session.ai];
+      throw new Error(`${who.charAt(0).toUpperCase()}${who.slice(1)} gave answers that could not be used. Everything made before that is kept: press Retry to ask again, or pick another model.`);
+    }
+    throw error;
   }
 }
 

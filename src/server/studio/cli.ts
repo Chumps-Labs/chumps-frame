@@ -104,7 +104,7 @@ export function run(
     child.stdout.setEncoding("utf8").on("data", (d: string) => (stdout += d));
     // On Windows a tool can start helpers of its own, so the whole tree is ended.
     const kill = () => {
-      if (WINDOWS && child.pid) spawn("taskkill", ["/T", "/F", "/PID", String(child.pid)], { windowsHide: true });
+      if (WINDOWS && child.pid) spawn("taskkill", ["/T", "/F", "/PID", String(child.pid)], { windowsHide: true }).on("error", () => child.kill());
       else child.kill("SIGKILL");
     };
     child.stderr.setEncoding("utf8").on("data", (d: string) => {

@@ -98,6 +98,7 @@ function streamed(session: Session, act: () => Promise<string>) {
   const encoder = new TextEncoder();
   const event = (value: unknown) => encoder.encode(`data: ${typeof value === "string" ? value : JSON.stringify(value)}\n\n`);
   let ping: ReturnType<typeof setInterval>;
+  let gone = false;
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       ping = setInterval(() => controller.enqueue(encoder.encode(": working\n\n")), 10_000);
@@ -109,6 +110,8 @@ function streamed(session: Session, act: () => Promise<string>) {
         controller.enqueue(event("[DONE]"));
         controller.close();
       } catch (error) {
+        // Whoever asked has stopped listening: that is no fault of the model's.
+        if (gone) return;
         session.failure = (error as Error).message;
         controller.error(error);
       } finally {
@@ -116,6 +119,7 @@ function streamed(session: Session, act: () => Promise<string>) {
       }
     },
     cancel() {
+      gone = true;
       clearInterval(ping);
     },
   });

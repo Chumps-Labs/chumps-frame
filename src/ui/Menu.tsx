@@ -66,9 +66,9 @@ export function Menu({ at, label, items, onClose }: { at: MenuSpot; label: strin
 
   return createPortal(
     <div ref={panel} role="menu" aria-label={label} onKeyDown={keys} style={{ left: spot.x, top: spot.y }} className="card scroll-thin fixed z-[70] grid max-h-[min(420px,calc(100dvh-16px))] w-[232px] gap-0.5 overflow-y-auto p-2">
-      {shown.map((item) => (
+      {shown.map((item, i) => (
         <PixelButton
-          key={item.label}
+          key={`${i} ${item.label}`} // two projects may have one name
           role={item.checked === undefined ? "menuitem" : "menuitemradio"}
           aria-checked={item.checked}
           className={`flex min-h-10 w-full items-center gap-3 px-3 text-left text-[15px] font-medium ${item.danger ? "text-bad" : ""}`}

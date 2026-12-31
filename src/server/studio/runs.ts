@@ -217,7 +217,7 @@ export class Run {
   }
 }
 
-/** An AI on this computer is asked for a second film while it makes one. */
+/** There is no room for this run: an AI on this computer makes another film, or this very film is being made. */
 export class Busy extends Error {}
 
 /**
@@ -228,7 +228,10 @@ export async function startRun(kind: RunView["kind"], filmId: string, by: { ai?:
   const view: RunView = { id: randomUUID(), filmId, kind, ...by, state: "running", steps: [], detail: "", percent: 0, left: null, elapsed: 0 };
   const abort = new AbortController();
   const run = new Run(view, abort.signal, await readTimings());
-  const other = by.local && [...running.values()].find((r) => r.view.local && r.view.state === "running");
+  const going = [...running.values()].filter((r) => r.view.state === "running");
+  // Two windows can have the same film open. Two runs on it would write over each other's work.
+  if (going.some((r) => r.view.filmId === filmId && !r.abort.signal.aborted)) throw new Busy("This film is being made already, in another window. Load this page again to follow it.");
+  const other = by.local && going.find((r) => r.view.local);
   if (other) throw new Busy(`${AI_SHORT[other.view.ai!]} is making another film on this computer (${other.run.snapshot().percent}% done), and there is room for one at a time. Wait for it, or pick an AI plan for this one.`);
   running.set(view.id, { view, abort, run });
   await run.save();

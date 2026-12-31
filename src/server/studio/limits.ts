@@ -1,5 +1,6 @@
 import { AI_SHORT } from "@/api/progress";
 import type { EngineAi } from "@/api/studioTypes";
+import { sleep } from "./local";
 import type { Session } from "./sessions";
 
 /**
@@ -42,13 +43,6 @@ export function waitAsked(message: string): number | undefined {
 }
 
 export const isRefusal = (message: string) => REFUSED.test(message);
-
-const sleep = (ms: number, signal?: AbortSignal) =>
-  new Promise<void>((done, fail) => {
-    if (signal?.aborted) return fail(new DOMException("Stopped", "AbortError"));
-    const timer = setTimeout(done, ms);
-    signal?.addEventListener("abort", () => (clearTimeout(timer), fail(new DOMException("Stopped", "AbortError"))), { once: true });
-  });
 
 const spoken = (ms: number) => (ms < 90_000 ? `${Math.max(5, Math.round(ms / 1000))} seconds` : ms < 5_400_000 ? `${Math.round(ms / 60_000)} minutes` : ms < 129_600_000 ? `${Math.round(ms / 3_600_000)} hours` : `${Math.round(ms / 86_400_000)} days`);
 
