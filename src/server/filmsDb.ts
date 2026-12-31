@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Film, FilmChange, FilmRecord, Project, ProjectChange } from "@/api/types";
 import { newId } from "@/api/types";
 import { getDb } from "@/db";
@@ -64,11 +64,20 @@ export async function readFilm(visitor: string, id: string): Promise<FilmRecord 
 }
 
 /** Save whatever changed, in one transaction. Returns false when the film is not this visitor's. */
+/** What the engine made for a film that is gone, or for a version of it, goes too, unless some film still stands on the same files. */
+async function dropUnused(works: string[]): Promise<void> {
+  for (const work of works) {
+    const [other] = await getDb().select({ id: versions.id }).from(versions).where(sql`${versions.board} -> 'engine' ->> 'project' = ${work}`).limit(1);
+    if (!other) await dropWork(work);
+  }
+}
+
 export async function changeFilm(visitor: string, id: string, change: FilmChange): Promise<boolean> {
-  return getDb().transaction(async (tx) => {
+  const before = change.remove?.versions?.length ? await readFilm(visitor, id) : null;
+  const saved = await getDb().transaction(async (tx) => {
     const { name, style, format, pinned, archived, project } = change;
     // Tidying the list does not make a film newer.
-    const worked = Boolean(style || format || change.messages || change.versions || change.attachments);
+    const worked = Boolean(style || format || change.messages || change.versions || change.attachments || change.remove);
     const updated = await tx
       .update(films)
       .set({
@@ -83,6 +92,11 @@ export async function changeFilm(visitor: string, id: string, change: FilmChange
       .where(owned(visitor, id))
       .returning({ id: films.id });
     if (!updated.length) return false;
+
+    const { remove } = change;
+    if (remove?.messages?.length) await tx.delete(messages).where(and(eq(messages.filmId, id), inArray(messages.id, remove.messages)));
+    if (remove?.versions?.length) await tx.delete(versions).where(and(eq(versions.filmId, id), inArray(versions.id, remove.versions)));
+    if (remove?.attachments?.length) await tx.delete(attachments).where(and(eq(attachments.filmId, id), inArray(attachments.id, remove.attachments)));
 
     for (const m of change.messages ?? []) {
       await tx
@@ -112,6 +126,8 @@ export async function changeFilm(visitor: string, id: string, change: FilmChange
     }
     return true;
   });
+  if (saved && before) await dropUnused(worksOf(before));
+  return saved;
 }
 
 export async function deleteFilm(visitor: string, id: string): Promise<boolean> {
@@ -119,11 +135,7 @@ export async function deleteFilm(visitor: string, id: string): Promise<boolean> 
   const record = await readFilm(visitor, id);
   if (!record) return false;
   await db.delete(films).where(owned(visitor, id));
-  // What the engine made goes with it, unless another film stands on the same files.
-  for (const work of worksOf(record)) {
-    const [other] = await db.select({ id: versions.id }).from(versions).where(sql`${versions.board} -> 'engine' ->> 'project' = ${work}`).limit(1);
-    if (!other) await dropWork(work);
-  }
+  await dropUnused(worksOf(record));
   return true;
 }
 

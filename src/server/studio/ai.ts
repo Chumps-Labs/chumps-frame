@@ -145,7 +145,7 @@ export async function settle(ai: EngineAi, own?: ModelChoice): Promise<ModelChoi
 /* ---------------------------------------------------------------- who is ready */
 
 /** The model server's first model, or null when nothing answers. */
-export async function qwenModel(): Promise<string | null> {
+async function qwenModel(): Promise<string | null> {
   try {
     const answer = await fetch(`${QWEN}/models`, { signal: AbortSignal.timeout(1500), cache: "no-store" });
     const data = (await answer.json()) as { data?: { id?: string }[] };
@@ -195,7 +195,6 @@ async function claude(): Promise<Found> {
   }
 }
 
-/** Some people point Claude Code at another company. That is offered too, plainly named. */
 /** The models a person's own Claude Code settings name for another company. */
 async function customModels(): Promise<AiModel[]> {
   const file = await readJson<{ env?: Record<string, string> }>(join(homedir(), ".claude", "settings.json")).catch(() => null);
@@ -213,6 +212,7 @@ async function antigravity(): Promise<Found | null> {
   return { id: "antigravity", name: "Antigravity plan", ready: models.length > 0, note: models.length ? "Signed in. Uses your Antigravity plan." : "Not signed in. Run once in a terminal: agy login" };
 }
 
+/** Some people point Claude Code at another company. That is offered too, plainly named. */
 async function claudeCustom(): Promise<Found | null> {
   if (!claudeBin()) return null;
   const file = await readJson<{ env?: Record<string, string> }>(join(homedir(), ".claude", "settings.json")).catch(() => null);

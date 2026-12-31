@@ -5,7 +5,6 @@ import type { Step } from "@/api/types";
 import { Composer } from "@/dashboard/Composer";
 import { LabMessage, ProgressLines, YourMessage } from "@/dashboard/messages";
 import type { DraftAttachment } from "@/dashboard/store";
-import { WatchingSticker } from "@/mascot/WatchingSticker";
 import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
 import { useReducedMotion } from "@/ui/motion";
@@ -13,7 +12,7 @@ import { Tabs } from "@/ui/Tabs";
 import { VideoPlayer, type VideoHandle } from "@/ui/VideoPlayer";
 import { CHARACTER, SHOTS, shotSeconds, shotStill } from "./clips";
 import { ExampleBrand } from "./ExampleBrand";
-import { useNear } from "./useNear";
+import { useNear } from "@/ui/useNear";
 
 /** One example, told with the real dashboard parts. Each entry is a moment and how long it stays. It waits at "words" until someone presses Send. */
 const SCRIPT = [
@@ -60,10 +59,8 @@ function stepsAt(moment: number): Step[] {
 const shotAt = (time: number) => SHOTS.findLastIndex((shot) => shot.at <= time + 0.05);
 
 export function ProcessDemo() {
-  const root = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const player = useRef<VideoHandle>(null);
-  const near = useNear(root);
   const seen = useNear(stage, "-25% 0px");
   const calm = useReducedMotion();
   const [now, setNow] = useState(0);
@@ -98,10 +95,7 @@ export function ProcessDemo() {
   };
 
   return (
-    <section ref={root} id="process" className="relative mx-auto w-full max-w-[1440px] px-4 pt-24 sm:px-8 lg:-scroll-mt-20 lg:px-12 lg:pt-36">
-      <div className="absolute top-14 hidden lg:block" style={{ left: "56%" }}>
-        <WatchingSticker look="build" width={150} tilt={-7} peel keep="build" />
-      </div>
+    <>
       <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
         <h2 className="section-title">Watch a film get made</h2>
         <Button
@@ -156,15 +150,6 @@ export function ProcessDemo() {
               </Card>
             )}
           </div>
-          {waiting && (
-            <div aria-hidden className="note pointer-events-none -mb-3 flex items-end justify-end gap-1 pr-3">
-              <span className="-rotate-3">press send</span>
-              <svg viewBox="0 0 40 48" className="h-10 w-8" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M4 8c16-3 25 8 25 31" />
-                <path d="M21 31c3 4 5 7 8 10 2-4 4-7 7-10" />
-              </svg>
-            </div>
-          )}
           {!sent && (
             <Composer
               sendOnly
@@ -193,7 +178,7 @@ export function ProcessDemo() {
             {/* The film stays mounted behind the other tabs, so it keeps its place. */}
             <div className={tab === "Preview" ? "" : "hidden"}>
               <div className="overflow-hidden rounded-xl border border-line">
-                {near && ready ? (
+                {ready ? (
                   <VideoPlayer key={round} ref={player} clip={CHARACTER} autoPlay={!calm} onTime={(time) => setCurrent(shotAt(time))} />
                 ) : shots > 0 ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -251,6 +236,6 @@ export function ProcessDemo() {
           </div>
         </div>
       </div>
-    </section>
+    </>
   );
 }

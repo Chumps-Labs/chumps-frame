@@ -46,12 +46,27 @@ export async function writeJson(path: string, value: unknown) {
   await rename(temp, path);
 }
 
+const shared = globalThis as typeof globalThis & { chumpsLines?: Map<string, Promise<unknown>> };
+const lines = (shared.chumpsLines ??= new Map<string, Promise<unknown>>());
+
+/** Changes what a file holds, one change after the other: two films begun at once would otherwise write over each other's entry. */
+export function changeJson<T>(path: string, change: (was: T | null) => T): Promise<void> {
+  const next = (lines.get(path) ?? Promise.resolve()).catch(() => {}).then(async () => writeJson(path, change(await readJson<T>(path))));
+  lines.set(path, next);
+  return next;
+}
+
 export const sleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((done, fail) => {
     if (signal?.aborted) return fail(new DOMException("Stopped", "AbortError"));
-    const timer = setTimeout(done, ms);
-    signal?.addEventListener("abort", () => {
+    const stop = () => {
       clearTimeout(timer);
       fail(new DOMException("Stopped", "AbortError"));
-    });
+    };
+    // A long run sleeps thousands of times on one signal, so nothing is left behind on it.
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", stop);
+      done();
+    }, ms);
+    signal?.addEventListener("abort", stop, { once: true });
   });

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { reducedMotion } from "@/ui/motion";
+import { useNear } from "@/ui/useNear";
 
 /** Nine rows per letter: two for ascenders, five for the body, two for descenders. */
 const LETTERS: Record<string, string[]> = {
@@ -42,11 +43,12 @@ interface Square {
 /** "chumps motion" built from squares that scatter from the pointer and come back. */
 export function PixelWordmark() {
   const ref = useRef<HTMLCanvasElement>(null);
+  const near = useNear(ref);
 
   useEffect(() => {
     const canvas = ref.current;
     const c = canvas?.getContext("2d");
-    if (!canvas || !c) return;
+    if (!canvas || !c || !near) return;
     let squares: Square[] = [];
     let size = 8;
     let ratio = 1;
@@ -144,7 +146,7 @@ export function PixelWordmark() {
       canvas.removeEventListener("pointerleave", leave);
       canvas.removeEventListener("pointercancel", leave);
     };
-  }, []);
+  }, [near]);
 
   return <canvas ref={ref} role="img" aria-label="chumps motion" className="block w-full" style={{ touchAction: "pan-y" }} />;
 }

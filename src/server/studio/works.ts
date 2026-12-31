@@ -30,6 +30,12 @@ export async function dropWork(work: string): Promise<void> {
   if (!dir) return;
   const full = resolve(dir);
   if (basename(dirname(full)) !== "projects" || !full.split(sep).includes("motion") || basename(full) !== work) return;
-  await rm(full, { recursive: true, force: true });
-  await forget(work);
+  try {
+    // The engine may be writing its last file there.
+    await rm(full, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    await forget(work);
+  } catch (error) {
+    // The film itself is gone all the same.
+    console.warn(`The folder of ${work} could not be deleted:`, (error as Error).message);
+  }
 }

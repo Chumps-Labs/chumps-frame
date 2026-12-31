@@ -127,6 +127,12 @@ interface Studio {
   open: (id: string) => Promise<void>;
   clear: () => void;
   send: () => void;
+  /** Go back to just before a prompt. It lands in the composer again, with its attachments. */
+  rewind: (messageId: string) => void;
+  /** Send a prompt again in other words. Everything after it is replaced. */
+  resend: (messageId: string, text: string) => void;
+  /** Carry on from a prompt and its answer in a film of its own. This one stays as it is. */
+  fork: (messageId: string) => Promise<void>;
   stop: () => void;
   retry: (kind: "plan" | "render") => void;
   /** `true` renders a quick draft without motion blur; engine films only. */
@@ -179,6 +185,23 @@ if (typeof window !== "undefined") {
   window.addEventListener("pageshow", () => (leaving = false));
 }
 
+const FORK = / \(fork(?: \d+)?\)$/;
+
+/** An older version may not say when it was made. It has to, once one goes back to it: what it shows may have been built anew under the same names since then. */
+const dated = (version: Version): Version => {
+  const { engine } = version.board;
+  return engine && !engine.at ? { ...version, board: { ...version.board, engine: { ...engine, at: version.at } } } : version;
+};
+
+/** The style and shape of a film that goes back to an earlier point: those of the version it has then, or of the message that asked for it. */
+function asItWas(versions: Version[], messages: Message[]): Partial<Pick<Film, "style" | "format">> {
+  const board = versions.at(-1)?.board;
+  const formats = board?.engine?.video.formats;
+  const asked = messages.findLast((m) => m.body.type === "you")?.body;
+  const { style, format } = asked?.type === "you" ? asked : {};
+  return { ...((board?.style ?? style) && { style: board?.style ?? style }), ...(formats?.length ? { format: formats.length > 1 ? "both" : (formats[0] as Format) } : format && { format }) };
+}
+
 const isWide = () => window.matchMedia("(min-width: 1024px)").matches;
 
 let lastStamp = 0;
@@ -191,11 +214,15 @@ function stamp(): string {
 const pause = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
     if (signal.aborted) return reject(new DOMException("Stopped", "AbortError"));
-    const timer = window.setTimeout(resolve, ms);
-    signal.addEventListener("abort", () => {
+    const stop = () => {
       window.clearTimeout(timer);
       reject(new DOMException("Stopped", "AbortError"));
-    });
+    };
+    const timer = window.setTimeout(() => {
+      signal.removeEventListener("abort", stop);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", stop, { once: true });
   });
 
 /** A step stays up long enough to be read. */
@@ -249,6 +276,8 @@ let running: AbortController | null = null;
 /** Why a page stops following: the person went to look at another film, and this one goes on being made. */
 const LEFT = "left";
 let editTimer = 0;
+/** One fork at a time, however often the button is pressed. */
+let forking = false;
 const readers = new Map<string, AbortController>();
 /** Links that did not open. They are left out until someone presses Retry. */
 const deadLinks = new Set<string>();
@@ -257,10 +286,12 @@ export const useStudio = create<Studio>()((set, get) => {
   /* Saving: one request at a time, in order. A failed one waits and goes again. */
   const queue: (() => Promise<unknown>)[] = [];
   let flushing = false;
+  let flushed: Promise<void> = Promise.resolve();
   let retryTimer = 0;
   let wait = 4000;
-  const flush = async () => {
-    if (flushing) return;
+  /** Sends what waits. Whoever asks while it is being sent waits for the same end. */
+  const flush = (): Promise<void> => (flushing ? flushed : (flushed = sendAll()));
+  const sendAll = async () => {
     flushing = true;
     window.clearTimeout(retryTimer);
     while (queue.length) {
@@ -314,6 +345,57 @@ export const useStudio = create<Studio>()((set, get) => {
     if (!film) return;
     const changed = { ...film, ...next, updatedAt: new Date().toISOString() };
     set((s) => ({ film: changed, films: [changed, ...s.films.filter((f) => f.id !== film.id)] }));
+  };
+
+  /** Take out a prompt and everything that came of it. Returns what it said. */
+  const cutBack = (messageId: string) => {
+    const { messages, versions, attachments, panel } = get();
+    const at = messages.findIndex((m) => m.id === messageId);
+    const prompt = messages[at];
+    if (prompt?.body.type !== "you") return null;
+    const gone = messages.slice(at);
+    const used = new Set(gone.flatMap((m) => (m.body.type === "you" ? m.body.attachmentIds : [])));
+    let kept = versions.filter((v) => v.at < prompt.at);
+    const back = kept.length < versions.length ? kept.at(-1) : undefined;
+    if (back) kept = [...kept.slice(0, -1), dated(back)];
+    if (kept.length === versions.length) saveEdit();
+    else {
+      // The hand edits that were waiting belong to a version that goes.
+      window.clearTimeout(editTimer);
+      window.clearTimeout(syncTimer);
+      editTimer = syncTimer = 0;
+    }
+    set({
+      messages: messages.slice(0, at),
+      versions: kept,
+      attachments: attachments.filter((a) => !used.has(a.id)),
+      notice: "",
+      panel: { ...panel, versionId: null, open: panel.open && kept.length > 0 },
+    });
+    const left = new Set(kept.map((v) => v.id));
+    const was = asItWas(kept, messages.slice(0, at));
+    keep({ ...was, remove: { messages: gone.map((m) => m.id), versions: versions.filter((v) => !left.has(v.id)).map((v) => v.id), attachments: [...used] }, ...(back && { versions: kept.slice(-1) }) });
+    touch(was);
+    const { text, style, format } = prompt.body;
+    const files = attachments.filter((a) => used.has(a.id) && prompt.body.type === "you" && prompt.body.attachmentIds.includes(a.id));
+    return { text, style, format, attachments: files.map((a): DraftAttachment => ({ ...a, state: "ready" })) };
+  };
+
+  /** Why a prompt can't go out now, in words for the person, or nothing. */
+  const blocked = (): string => {
+    const { draft, studio } = get();
+    const ai = chosenAi(draft.ai, studio);
+    if (ai === "demo") return "";
+    if (!studio?.engine) return "Chumps Motion is not running. Start it with npm run local, or pick Demo under AI.";
+    if (!ai) return "No AI is ready yet. Open the AI button to see what each one needs, or pick Demo.";
+    const provider: AiProvider | undefined = studio.providers.find((p) => p.id === ai);
+    if (provider && !provider.ready) return `${provider.name}: ${provider.note}`;
+    if (provider?.gone) return `${provider.name} does not offer ${provider.gone} any more. Pick another model in the menu beside Send.`;
+    return taken();
+  };
+  const refuse = (problem: string) => {
+    set({ notice: problem });
+    get().refreshStudio(true);
   };
 
   /** A progress message whose lines tick one by one. */
@@ -406,6 +488,13 @@ export const useStudio = create<Studio>()((set, get) => {
     keep({ versions: [next] });
   };
 
+  /** The planner names the film. A fork stays marked as one. */
+  const rename = (name: string) => {
+    const mark = get().film?.name.match(FORK)?.[0] ?? "";
+    touch({ name: name + mark });
+    keep({ name: name + mark });
+  };
+
   /** A format asked for in words changes the film and the control in the composer. */
   const applyFormat = (format: Format) => {
     touch({ format });
@@ -453,10 +542,7 @@ export const useStudio = create<Studio>()((set, get) => {
       return settled(view.id);
     }
     if (result.format && result.format !== film.format) applyFormat(result.format);
-    if (first && result.name) {
-      touch({ name: result.name });
-      keep({ name: result.name });
-    }
+    if (first && result.name) rename(result.name);
     const version = addVersion(result.board, (first ? "First storyboard" : why.trim() || "New pictures").slice(0, 200));
     const told = say({ type: "say", text: (result.reply ?? "Here is the storyboard.").slice(0, 4000) }, { type: "storyboard", versionId: version.id });
     tap("done");
@@ -690,8 +776,7 @@ export const useStudio = create<Studio>()((set, get) => {
         ({ board, reply } = result);
         why = "First storyboard";
         if (result.format) applyFormat(result.format);
-        touch({ name: result.name });
-        keep({ name: result.name });
+        rename(result.name);
       }
       lines.mark(at++, "done");
 
@@ -769,7 +854,10 @@ export const useStudio = create<Studio>()((set, get) => {
         ...(change.archived !== undefined && { archived: change.archived || undefined }),
         ...(change.project !== undefined && { project: change.project ?? undefined }),
       });
-      set((s) => ({ films: s.films.map((f) => (f.id === id ? next(f) : f)), film: s.film?.id === id ? next(s.film) : s.film }));
+      set((s) => ({
+        films: s.films.map((f) => (f.id === id ? next(f) : f)),
+        ...(s.film?.id === id && { film: next(s.film), ...(change.project !== undefined && { draft: { ...s.draft, project: change.project ?? undefined } }) }),
+      }));
       save(() => saveFilm(id, change));
     },
 
@@ -909,7 +997,7 @@ export const useStudio = create<Studio>()((set, get) => {
       const entry: DraftAttachment = { id: newId(), kind: "link", use: "product", name, link, note: "", pictures: [], state: "ready" };
       set((s) => ({
         notice: "",
-        draft: s.draft.attachments.some((a) => a.name === name)
+        draft: s.draft.attachments.some((a) => a.name === name || a.link === link)
           ? s.draft
           : { ...s.draft, attachments: [...s.draft.attachments, entry] },
       }));
@@ -992,28 +1080,13 @@ export const useStudio = create<Studio>()((set, get) => {
     },
 
     send() {
-      const { draft, work, studio } = get();
+      const { draft, work } = get();
       const text = draft.text.trim().slice(0, 20_000);
       if (work || draft.attachments.some((a) => a.state === "reading")) return;
       // Say what is missing before the message leaves the box.
-      const ai = chosenAi(draft.ai, studio);
-      const provider: AiProvider | undefined = studio?.providers.find((p) => p.id === ai);
-      if (ai !== "demo") {
-        const problem = !studio?.engine
-          ? "Chumps Motion is not running. Start it with npm run local, or pick Demo under AI."
-          : !ai
-            ? "No AI is ready yet. Open the AI button to see what each one needs, or pick Demo."
-            : provider && !provider.ready
-              ? `${provider.name}: ${provider.note}`
-              : provider?.gone
-                ? `${provider.name} does not offer ${provider.gone} any more. Pick another model in the menu beside Send.`
-              : taken();
-        if (problem) {
-          set({ notice: problem });
-          get().refreshStudio(true);
-          return;
-        }
-      }
+      const problem = blocked();
+      if (problem) return refuse(problem);
+      const ai = chosenAi(draft.ai, get().studio);
       for (const link of findLinks(text)) get().addLink(link);
       const added = get()
         .draft.attachments.filter((a) => a.state === "ready")
@@ -1026,9 +1099,14 @@ export const useStudio = create<Studio>()((set, get) => {
         set((s) => ({ film, films: [film, ...s.films] }));
         save(() => createFilm(film));
         window.history.pushState(null, "", `/films/${film.id}`);
-      } else if (get().film?.style !== draft.style || get().film?.format !== draft.format) {
-        touch({ style: draft.style, format: draft.format });
-        keep({ style: draft.style, format: draft.format });
+      } else {
+        const { id, style, format, project } = get().film!;
+        if (style !== draft.style || format !== draft.format) {
+          touch({ style: draft.style, format: draft.format });
+          keep({ style: draft.style, format: draft.format });
+        }
+        // A film that was taken back to its beginning can be given another project there.
+        if (!get().messages.length && project !== draft.project) get().tidy(id, { project: draft.project ?? null });
       }
 
       const told = say({ type: "you", text, attachmentIds: added.map((a) => a.id), style: draft.style, format: draft.format, ...(ai && { ai }) });
@@ -1039,6 +1117,89 @@ export const useStudio = create<Studio>()((set, get) => {
       }));
       keep({ messages: told, attachments: added });
       void plan(text, added);
+    },
+
+    rewind(messageId) {
+      if (get().work) return;
+      const prompt = cutBack(messageId);
+      if (!prompt) return;
+      set((s) => ({
+        draft: {
+          ...s.draft,
+          style: prompt.style,
+          format: prompt.format,
+          // Whatever was being written stays, below it.
+          text: [prompt.text, s.draft.text.trim()].filter(Boolean).join("\n\n"),
+          attachments: [...prompt.attachments, ...s.draft.attachments],
+        },
+      }));
+    },
+
+    resend(messageId, text) {
+      if (get().work) return;
+      const problem = blocked();
+      if (problem) return refuse(problem);
+      const waiting = get().draft;
+      const prompt = cutBack(messageId);
+      if (!prompt) return;
+      set({ draft: { ...waiting, text, style: prompt.style, format: prompt.format, attachments: prompt.attachments } });
+      get().send();
+      // The composer keeps what was being written there.
+      set((s) => ({ draft: { ...s.draft, text: waiting.text, attachments: waiting.attachments } }));
+    },
+
+    async fork(messageId) {
+      const { film, work, messages, versions } = get();
+      const at = messages.findIndex((m) => m.id === messageId);
+      if (!film || work || forking || at < 0) return;
+      const end = messages.slice(at + 1).find((m) => m.body.type === "you")?.at;
+      const later = (x: { at: string }) => Boolean(end && x.at >= end);
+      forking = true;
+      try {
+        // What is still on its way belongs in the fork, too.
+        saveEdit();
+        if (syncTimer) await syncNow();
+        await flush();
+        // The copy has files of its own in the engine, so the two films never touch each other.
+        const made = await copyFilm(film.id, newId());
+        const record = await loadFilm(made.id);
+        const stays = record.messages.filter((m) => !later(m));
+        const used = new Set(stays.flatMap((m) => (m.body.type === "you" ? m.body.attachmentIds : [])));
+        const plain = film.name.replace(FORK, "").slice(0, 140);
+        const count = get().films.filter((f) => f.name.startsWith(`${plain} (fork`)).length;
+        const name = `${plain} (fork${count ? ` ${count + 1}` : ""})`;
+        const kept = record.versions.filter((v) => !later(v));
+        const back = kept.length < record.versions.length ? kept.at(-1) : undefined;
+        const was = asItWas(kept, stays);
+        await saveFilm(made.id, {
+          name,
+          ...was,
+          ...(back && { versions: [dated(back)] }),
+          remove: {
+            messages: record.messages.filter(later).map((m) => m.id),
+            versions: record.versions.filter(later).map((v) => v.id),
+            attachments: record.attachments.filter((a) => !used.has(a.id)).map((a) => a.id),
+          },
+        });
+        // Films made in this browser are kept by version, so the copies need theirs too.
+        for (const m of stays) {
+          if (m.body.type !== "film") continue;
+          const { versionId, files } = m.body;
+          const number = record.versions.find((v) => v.id === versionId)?.number;
+          const from = versions.find((v) => v.number === number)?.id;
+          for (const { frame, url } of files) {
+            const blob = from && from !== versionId && !url ? await findFile(fileKey(from, frame)) : null;
+            if (blob) await keepFile(fileKey(versionId, frame), blob);
+          }
+        }
+        set((s) => ({ films: [{ ...made, name, ...was }, ...s.films] }));
+        // The page opens it, unless the person has gone somewhere else meanwhile.
+        if (get().film?.id === film.id && !get().work) window.history.pushState(null, "", `/films/${made.id}`);
+      } catch (error) {
+        set({ notice: reasonOf(error, "That film could not be forked.") });
+      } finally {
+        forking = false;
+      }
     },
 
     stop() {
@@ -1168,9 +1329,7 @@ export const useStudio = create<Studio>()((set, get) => {
     restore(versionId) {
       const old = get().versions.find((v) => v.id === versionId);
       if (!old || get().work) return;
-      // It comes back with the things it showed, whatever was built anew under the same names since then.
-      const engine = old.board.engine && { ...old.board.engine, at: old.board.engine.at ?? old.at };
-      const version = addVersion({ ...old.board, ...(engine && { engine }) }, `Version ${old.number} restored`);
+      const version = addVersion(dated(old).board, `Version ${old.number} restored`);
       const seconds = Math.round(filmSeconds(old.board));
       const told = say(
         { type: "say", text: `Version ${old.number} is back: ${old.board.shots.length} shots, ${seconds} seconds, in ${styleName(old.board.style)}.` },

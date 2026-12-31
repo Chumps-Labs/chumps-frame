@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { reducedMotion } from "@/ui/motion";
-import { paintNight, type Night } from "./night";
+import type { Night } from "./night";
 
 /** One square of the scene, in CSS px. */
 const CELL = 4;
@@ -51,7 +51,9 @@ export function NightScene() {
       frame = 0;
     };
 
+    let paintNight: typeof import("./night").paintNight | null = null;
     const fit = () => {
+      if (!paintNight) return;
       const cols = Math.ceil(host.clientWidth / CELL);
       const rows = Math.ceil(host.clientHeight / CELL);
       if (!cols || !rows || (cols === canvas.width && rows === canvas.height)) return;
@@ -69,9 +71,20 @@ export function NightScene() {
     };
     const tab = () => (document.hidden ? pause() : play());
 
-    fit();
+    // Painting the whole camp takes a moment, so it waits until someone scrolls towards it.
     const sizes = new ResizeObserver(fit);
-    sizes.observe(host);
+    const coming = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        coming.disconnect();
+        void import("./night").then((m) => {
+          paintNight = m.paintNight;
+          sizes.observe(host);
+        });
+      },
+      { rootMargin: "900px" },
+    );
+    coming.observe(host);
     const seen = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
       if (visible) play();
@@ -84,6 +97,7 @@ export function NightScene() {
     return () => {
       pause();
       sizes.disconnect();
+      coming.disconnect();
       seen.disconnect();
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerdown", move);

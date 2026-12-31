@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { SquareFill } from "./SquareFill";
 
 interface PopoverProps {
@@ -14,6 +14,9 @@ interface PopoverProps {
   disabled?: boolean;
   children: (close: () => void) => ReactNode;
 }
+
+/** Space between a card and the edge of the window. */
+const EDGE = 8;
 
 /** A button with a card attached. Closes on Esc, on an outside press and after a choice. */
 export function Popover({
@@ -30,6 +33,38 @@ export function Popover({
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const id = useId();
+
+  // Before paint: slide the card back inside the window, and inside whatever would cut it off.
+  useLayoutEffect(() => {
+    const card = panel.current;
+    if (!open || !card) return;
+    const fit = () => {
+      card.style.translate = card.style.maxHeight = "";
+      let { left, right, top, bottom } = { left: 0, right: document.documentElement.clientWidth, top: 0, bottom: window.innerHeight };
+      for (let el = card.parentElement; el; el = el.parentElement) {
+        if (getComputedStyle(el).overflowX === "visible") continue;
+        const edge = el.getBoundingClientRect();
+        left = Math.max(left, edge.left);
+        right = Math.min(right, edge.right);
+      }
+      card.style.maxWidth = `${right - left - EDGE * 2}px`;
+      const box = card.getBoundingClientRect();
+      const x = Math.max(left + EDGE - box.left, Math.min(0, right - EDGE - box.right));
+      if (x) card.style.translate = `${Math.round(x)}px 0`;
+      const spill = box.bottom + EDGE - bottom;
+      if (spill > 0 && box.top > top) {
+        card.style.maxHeight = `${Math.max(120, box.height - spill)}px`;
+        card.style.overflowY = "auto";
+      }
+    };
+    fit();
+    // In a scrolling list there may be no room below. Bring it into view.
+    card.scrollIntoView({ block: "nearest", behavior: "instant" });
+    const sizes = new ResizeObserver(fit);
+    sizes.observe(document.documentElement);
+    if (root.current) sizes.observe(root.current);
+    return () => sizes.disconnect();
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;

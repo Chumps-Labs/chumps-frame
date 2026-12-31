@@ -24,8 +24,8 @@ export const PROPS = {
 export type PropId = keyof typeof PROPS;
 
 export type TypeVoice = "grotesk" | "mono" | "serif" | "slab" | "condensed" | "round" | "hand" | "pixel";
-export type Texture = "none" | "grain" | "grid" | "dots" | "stars" | "lines";
-export type Movement = "snappy" | "soft" | "stepped";
+type Texture = "none" | "grain" | "grid" | "dots" | "stars" | "lines";
+type Movement = "snappy" | "soft" | "stepped";
 
 /** What "My own style" came out as, after reading the person's words and references. */
 export interface Look {

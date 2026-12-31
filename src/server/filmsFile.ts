@@ -57,6 +57,8 @@ export async function readFilm(visitor: string, id: string): Promise<FilmRecord 
   return { film, messages, versions, attachments };
 }
 
+const without = <T extends { id: string }>(have: T[], ids: string[] | undefined): T[] => (ids?.length ? have.filter((item) => !ids.includes(item.id)) : have);
+
 /** Replaces entries with the same id and adds the rest, keeping their order. */
 function merge<T extends { id: string }>(have: T[], next: T[] | undefined): T[] {
   if (!next?.length) return have;
@@ -65,13 +67,22 @@ function merge<T extends { id: string }>(have: T[], next: T[] | undefined): T[] 
   return [...kept, ...next.filter((item) => !have.some((h) => h.id === item.id))];
 }
 
+/** What the engine made for a film that is gone, or for a version of it, goes too, unless some film still stands on the same files. */
+async function dropUnused(works: string[]): Promise<void> {
+  const names = await readdir(FOLDER).catch(() => [] as string[]);
+  const films = await Promise.all(names.filter((n) => n.endsWith(".json")).map((n) => readJson<Stored>(join(FOLDER, n))));
+  const used = new Set(films.flatMap((s) => (s ? worksOf(s) : [])));
+  for (const work of works) if (!used.has(work)) await dropWork(work);
+}
+
 export async function changeFilm(visitor: string, id: string, change: FilmChange): Promise<boolean> {
   return inTurn(id, async () => {
     const stored = await mine(visitor, id);
     if (!stored) return false;
-    const { name, style, format, pinned, archived, project } = change;
+    const { name, style, format, pinned, archived, project, remove } = change;
+    const stoodOn = worksOf(stored);
     // Tidying the list does not make a film newer.
-    const worked = Boolean(style || format || change.messages || change.versions || change.attachments);
+    const worked = Boolean(style || format || change.messages || change.versions || change.attachments || remove);
     stored.film = {
       ...stored.film,
       ...(name && { name }),
@@ -82,10 +93,11 @@ export async function changeFilm(visitor: string, id: string, change: FilmChange
       ...(project !== undefined && { project: project ?? undefined }),
       ...(worked && { updatedAt: new Date().toISOString() }),
     };
-    stored.messages = merge<Message>(stored.messages, change.messages);
-    stored.versions = merge<Version>(stored.versions, change.versions).sort((a, b) => a.number - b.number);
-    stored.attachments = merge<Attachment>(stored.attachments, change.attachments);
+    stored.messages = merge<Message>(without(stored.messages, remove?.messages), change.messages);
+    stored.versions = merge<Version>(without(stored.versions, remove?.versions), change.versions).sort((a, b) => a.number - b.number);
+    stored.attachments = merge<Attachment>(without(stored.attachments, remove?.attachments), change.attachments);
     await writeJson(file(id), stored);
+    if (remove?.versions?.length) await dropUnused(stoodOn);
     return true;
   });
 }
@@ -95,11 +107,7 @@ export async function deleteFilm(visitor: string, id: string): Promise<boolean> 
     const stored = await mine(visitor, id);
     if (!stored) return false;
     await rm(file(id), { force: true });
-    // What the engine made goes with it, unless another film stands on the same files.
-    const names = await readdir(FOLDER).catch(() => [] as string[]);
-    const others = await Promise.all(names.filter((n) => n.endsWith(".json")).map((n) => readJson<Stored>(join(FOLDER, n))));
-    const used = new Set(others.flatMap((s) => (s ? worksOf(s) : [])));
-    for (const work of worksOf(stored)) if (!used.has(work)) await dropWork(work);
+    await dropUnused(worksOf(stored));
     return true;
   });
 }

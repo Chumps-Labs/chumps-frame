@@ -19,7 +19,7 @@ export function StatusBar() {
 
   return (
     <footer className="pixel flex h-7 flex-none items-center gap-5 overflow-hidden border-t border-line bg-ground px-4 text-[16px] leading-none whitespace-nowrap">
-      <span>{!studio ? "Checking" : studio.engine ? "Engine on" : "Engine off"}</span>
+      <span className="flex-none">{!studio ? "Checking" : studio.engine ? "Engine on" : "Engine off"}</span>
       <span aria-live="polite" className="min-w-0 truncate">
         {work
           ? // The numbers come first, so a narrow window cuts the words, not them.
@@ -28,9 +28,9 @@ export function StatusBar() {
             ? "Not saved yet"
             : "Ready"}
       </span>
-      <span className="hidden sm:inline">{FORMAT[format]}</span>
-      <span className="hidden md:inline">{planner ? `${planner.name}${planner.ready ? "" : " not ready"}` : "No AI chosen"}</span>
-      <span className="ml-auto hidden items-center gap-4 lg:flex">
+      <span className="hidden flex-none sm:inline">{FORMAT[format]}</span>
+      <span className="hidden flex-none md:inline">{planner ? `${planner.name}${planner.ready ? "" : " not ready"}` : "No AI chosen"}</span>
+      <span className="ml-auto hidden flex-none items-center gap-4 xl:flex">
         <span className="inline-flex items-center gap-1.5">
           <Keycap label="Enter" match="Enter" /> Send
         </span>

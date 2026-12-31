@@ -6,7 +6,7 @@ import { Brackets } from "@/ui/Brackets";
 import { useReducedMotion } from "@/ui/motion";
 import { VideoPlayer, type VideoHandle } from "@/ui/VideoPlayer";
 import { WORK, type WorkClip } from "./clips";
-import { useNear } from "./useNear";
+import { useNear } from "@/ui/useNear";
 
 function Choice({ clip, chosen, onChoose }: { clip: WorkClip; chosen: boolean; onChoose: () => void }) {
   return (
@@ -67,7 +67,7 @@ export function Work() {
             <div className="aspect-video bg-line/40" />
           )}
         </div>
-        <ul className="grid grid-cols-2 gap-x-5 gap-y-6 md:grid-cols-3 lg:flex lg:flex-col lg:justify-between lg:gap-2">
+        <ul className="later grid grid-cols-2 gap-x-5 gap-y-6 md:grid-cols-3 lg:flex lg:flex-col lg:justify-between lg:gap-2">
           {WORK.map((entry, i) => (
             <li key={entry.name}>
               <Choice

@@ -6,7 +6,7 @@ import type { Look, Storyboard, TypeVoice } from "./types";
 
 export type Role = "main" | "second" | "paper" | "ink";
 
-export interface WordArt {
+interface WordArt {
   text: string;
   x: number;
   y: number;

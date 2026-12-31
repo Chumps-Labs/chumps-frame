@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { EASE, gsap, reducedMotion, T } from "@/ui/motion";
+import { followPointer } from "@/ui/pointer";
 
 interface AppIconProps {
   size?: number;
@@ -17,7 +18,7 @@ export const ICON_BARS = [
   { x: 41.4, h: 5 },
 ];
 
-/** The app icon. Its eyes follow the pointer and blink. */
+/** The app icon. Its eyes follow the pointer and are always wide open. */
 export function AppIcon({ size = 36, working = false, className = "" }: AppIconProps) {
   const svg = useRef<SVGSVGElement>(null);
   const eyes = useRef<SVGGElement>(null);
@@ -29,33 +30,19 @@ export function AppIcon({ size = 36, working = false, className = "" }: AppIconP
     if (!root || !pair || reducedMotion()) return;
     const x = gsap.quickTo(pair, "x", { duration: T.move, ease: EASE.settle });
     const y = gsap.quickTo(pair, "y", { duration: T.move, ease: EASE.settle });
-    const follow = (event: PointerEvent) => {
+    const follow = (px: number, py: number) => {
       const box = root.getBoundingClientRect();
-      const dx = event.clientX - box.left - box.width / 2;
-      const dy = event.clientY - box.top - box.height / 2;
+      const dx = px - box.left - box.width / 2;
+      const dy = py - box.top - box.height / 2;
       const far = Math.hypot(dx, dy) || 1;
       const reach = Math.min(1, far / 160) * 3.2;
       x((dx / far) * reach);
       y((dy / far) * reach);
     };
-    let timer = 0;
-    const blink = () => {
-      gsap.to(pair.children, {
-        scaleY: 0.1,
-        transformOrigin: "50% 50%",
-        duration: T.tap,
-        yoyo: true,
-        repeat: 1,
-        ease: EASE.leave,
-      });
-      timer = window.setTimeout(blink, 2800 + Math.random() * 3600);
-    };
-    timer = window.setTimeout(blink, 2400);
-    window.addEventListener("pointermove", follow, { passive: true });
+    const stop = followPointer(root, follow);
     return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("pointermove", follow);
-      gsap.killTweensOf([pair, ...pair.children]);
+      stop();
+      gsap.killTweensOf(pair);
     };
   }, []);
 

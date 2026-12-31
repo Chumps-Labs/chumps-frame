@@ -15,6 +15,14 @@ const clock = (date: Date) =>
 /** For the middle of a sentence: "today, 4:12 pm". */
 export const humanDateInline = (iso: string) => humanDate(iso).replace(/^[TY]/, (letter) => letter.toLowerCase());
 
+/** "Just now", "28 minutes ago", and after an hour the time itself. */
+export function ago(iso: string): string {
+  const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000);
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+  return humanDate(iso);
+}
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export function humanDate(iso: string): string {

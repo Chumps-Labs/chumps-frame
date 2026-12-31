@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { ENGINE, STUDIO, readJson, sleep, writeJson } from "./local";
+import { changeJson, ENGINE, STUDIO, readJson, sleep } from "./local";
 
 /** The Chumps Motion engine over its own HTTP API (`mgs serve`). Every command is the same one the engine's CLI runs. */
 
@@ -129,15 +129,13 @@ export async function guide(topic: string): Promise<string> {
 /* Where each project made here lives, so file requests can never point anywhere else. */
 const REGISTRY = join(STUDIO, "projects.json");
 
-export async function remember(project: string, dir: string) {
-  const all = (await readJson<Record<string, string>>(REGISTRY)) ?? {};
-  await writeJson(REGISTRY, { ...all, [project]: dir });
-}
+export const remember = (project: string, dir: string) => changeJson<Record<string, string>>(REGISTRY, (all) => ({ ...all, [project]: dir }));
 
-export async function forget(project: string) {
-  const { [project]: _, ...rest } = (await readJson<Record<string, string>>(REGISTRY)) ?? {};
-  await writeJson(REGISTRY, rest);
-}
+export const forget = (project: string) =>
+  changeJson<Record<string, string>>(REGISTRY, (all) => {
+    const { [project]: _, ...rest } = all ?? {};
+    return rest;
+  });
 
 export async function folderOf(project: string): Promise<string> {
   const dir = (await readJson<Record<string, string>>(REGISTRY))?.[project];

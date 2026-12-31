@@ -9,8 +9,9 @@ import { AppIcon } from "@/mascot/AppIcon";
 import { Button, IconButton, PixelButton } from "@/ui/Button";
 import { dayGroup, humanDate, type DayGroup } from "@/ui/dates";
 import { Dialog } from "@/ui/Dialog";
-import { Archive, Bookmark, ChevronDown, ChevronRight, Close, Copy, Folder, FolderPlus, Layout, MoreHorizontal, Pencil, Plus, Search, Settings2, Trash, Undo } from "@/ui/icons";
+import { Archive, Bookmark, ChevronDown, ChevronRight, Close, Copy, Folder, FolderPlus, Layout, MoreHorizontal, Pencil, Plus, Search, Settings2, Snowflake, Trash, Undo } from "@/ui/icons";
 import { Menu, type MenuItem, type MenuSpot } from "@/ui/Menu";
+import { usePreferences } from "@/ui/preferences";
 import { SquareFill } from "@/ui/SquareFill";
 import { ProjectDialog } from "./ProjectDialog";
 import { useStudio } from "./store";
@@ -102,6 +103,8 @@ export function Sidebar({ onHide, onSettings, onChoose }: SidebarProps) {
   const inWork = useStudio((s) => s.inWork);
   const current = useStudio((s) => s.film?.id);
   const working = useStudio((s) => Boolean(s.work));
+  const snow = usePreferences((s) => s.snow);
+  const setPreferences = usePreferences((s) => s.set);
   const { start, tidy, duplicate, remove, addProject, changeProject, removeProject, setDraft } = useStudio.getState();
 
   const [find, setFind] = useState("");
@@ -220,7 +223,7 @@ export function Sidebar({ onHide, onSettings, onChoose }: SidebarProps) {
   const loose = shown.filter((f) => !f.pinned && !inProject(f));
 
   return (
-    <aside aria-label="Sidebar" className="on-ground flex h-full w-[280px] flex-col border-r border-line bg-ground">
+    <aside aria-label="Sidebar" className="on-ground flex h-full w-full flex-col border-r border-line bg-ground">
       <div className="flex items-center gap-1 pt-3 pr-2 pb-3 pl-4">
         <Link href="/" className="flex min-w-0 items-center gap-2 rounded-lg text-base leading-tight font-semibold tracking-[-0.025em]">
           <AppIcon size={30} working={working} />
@@ -384,10 +387,25 @@ export function Sidebar({ onHide, onSettings, onChoose }: SidebarProps) {
         )}
       </nav>
 
-      <div className="border-t border-line p-3">
-        <PixelButton onClick={onSettings} className="flex min-h-11 w-full items-center gap-2 px-3 text-left font-medium">
+      <div className="flex items-center gap-1 border-t border-line p-3">
+        <PixelButton
+          onClick={onSettings}
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-3 text-left font-medium"
+        >
           <Settings2 className="icon" aria-hidden />
           Settings
+        </PixelButton>
+        <PixelButton
+          role="switch"
+          aria-checked={snow}
+          aria-label="Snow"
+          title={snow ? "Turn the snow off" : "Turn the snow on"}
+          data-tap="tick"
+          onClick={() => setPreferences({ snow: !snow })}
+          className="flex min-h-11 flex-none items-center gap-2 px-2"
+        >
+          <Snowflake className={`icon ${snow ? "" : "text-ink-2 opacity-60"}`} aria-hidden />
+          <span aria-hidden className="pixel-switch" />
         </PixelButton>
       </div>
 

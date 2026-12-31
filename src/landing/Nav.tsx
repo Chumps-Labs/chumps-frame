@@ -11,7 +11,7 @@ import { LINKS } from "./links";
 export function Nav() {
   return (
     <header className="on-ground relative z-20 mx-auto flex w-full max-w-[1440px] items-center gap-2 px-4 pt-4 pb-3 sm:gap-3 sm:px-8 lg:px-12">
-      <Link href="/#top" className="flex min-w-0 items-center gap-2 rounded-lg text-[15px] leading-tight font-semibold tracking-[-0.025em] sm:gap-3 sm:text-[18px]">
+      <Link href="/#top" prefetch={false} className="flex min-w-0 items-center gap-2 rounded-lg text-[15px] leading-tight font-semibold tracking-[-0.025em] sm:gap-3 sm:text-[18px]">
         <span className="nav-mark flex-none">
           <AppIcon size={42} />
         </span>

@@ -138,16 +138,16 @@ function addStitches(pillar: THREE.Group, i: number, front: number) {
   pillar.add(mesh);
 }
 
-export function fur(): Suit {
+export function fur(light: boolean): Suit {
   const group = new THREE.Group();
   const spots = BAR.xs.map((x, i) => new THREE.Vector4(x, BAR.base + BAR.hs[i] / 2, BAR.w / 2, BAR.hs[i] / 2));
-  const coat = createFur(superbox(5.2, HALF), {
+  const coat = createFur(superbox(5.2, HALF, light ? 18 : 24), {
     root: "#0b1a66",
     mid: "#3560f7",
     tip: "#a9c1ff",
     length: 0.19,
     density: 60,
-    shells: 30,
+    shells: light ? 20 : 30,
     face: {
       eyes: new THREE.Vector3(EYE.x, EYE.y, EYE.r),
       bars: spots,

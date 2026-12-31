@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { reducedMotion } from "@/ui/motion";
-import { tap } from "@/ui/sound";
+import { sweepSound } from "@/ui/sound";
 
 /** One pixel of snow, in CSS px. */
 const CELL = 4;
@@ -12,6 +12,10 @@ const FILL_SECONDS = 110;
 const DRIFT = 0.17;
 /** What is left of the snowfall once the drift is full grown. */
 const CALM = 0.16;
+/** While a film is being made it never calms down further than this. */
+const BUSY = 0.6;
+/** Squares swept in one frame that count as a full stroke. */
+const STROKE = 130;
 const FRAME_MS = 1000 / 30;
 /** Reach of the pointer, in cells. */
 const BRUSH = 10;
@@ -33,6 +37,9 @@ const smooth = (from: number, to: number, v: number) => {
 };
 const anyColour = () => COLOURS[(Math.random() * COLOURS.length) | 0];
 
+/** What lies on top of the snow. Using it must not sweep what is behind. */
+const COVER = "[data-over-snow], .card, button, a, input, textarea, select, img, video, dialog";
+
 interface Flake {
   x: number;
   y: number;
@@ -50,12 +57,16 @@ interface Crumb {
 
 /**
  * Tiny squares drift down and pile up behind the page. The drift grows ever slower: near its full
- * height it settles under the new snow, so it keeps snowing and never gets deeper. The pointer sweeps them away: what it
- * touches crumbles, and what was resting on that slides down. One canvas pixel is one square, so
+ * height it settles under the new snow, so it keeps snowing and never gets deeper. It snows harder while
+ * `busy`. The pointer sweeps the squares away: what it touches crumbles, and what was resting on that slides down. One canvas pixel is one square, so
  * the browser does the scaling and a frame is a single small image.
  */
-export function PixelSnow() {
+export function PixelSnow({ busy = false }: { busy?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const hurry = useRef(busy);
+  useEffect(() => {
+    hurry.current = busy;
+  }, [busy]);
 
   useEffect(() => {
     const canvas = ref.current;
@@ -84,7 +95,6 @@ export function PixelSnow() {
     let last = 0;
     let brush: { x: number; y: number } | null = null;
     let swept = 0;
-    let heardAt = 0;
 
     const show = () => {
       if (!image) return;
@@ -227,16 +237,13 @@ export function PixelSnow() {
       last = now;
 
       sweep();
-      if (swept > 24 && now - heardAt > 210) {
-        tap("swoosh", 0.85 + Math.min(0.45, swept / 900) + Math.random() * 0.1);
-        heardAt = now;
-        swept = 0;
-      }
+      if (swept > 4) sweepSound(swept / STROKE);
+      swept = 0;
       slump();
       fall();
       crumble();
 
-      owed += ((goal * seconds) / FILL_SECONDS) * (1 - (1 - CALM) * smooth(0.25, 0.95, settled / goal));
+      owed += ((goal * seconds) / FILL_SECONDS) * (1 - (1 - (hurry.current ? BUSY : CALM)) * smooth(0.25, 0.95, settled / goal));
       for (; owed >= 1; owed--) {
         const x = (Math.random() * cols) | 0;
         if (!rest[x]) flakes.push({ x, y: -1 - Math.random() * 3, speed: 0.5 + Math.random() * 0.8, colour: anyColour() });
@@ -272,8 +279,11 @@ export function PixelSnow() {
       if (before.cols) {
         // Keep what has piled up, measured from the floor.
         for (let up = 1; up <= Math.min(rows, before.rows); up++) {
-          for (let x = 0; x < Math.min(cols, before.cols); x++) {
-            const colour = before.rest[(before.rows - up) * before.cols + x];
+          for (let x = 0; x < cols; x++) {
+            // A wider screen gets the drift again, mirrored, so it does not end in a cliff.
+            const turn = x % (before.cols * 2);
+            const from = turn < before.cols ? turn : before.cols * 2 - 1 - turn;
+            const colour = before.rest[(before.rows - up) * before.cols + from];
             if (colour) land(x, rows - up, colour);
           }
         }
@@ -291,6 +301,9 @@ export function PixelSnow() {
 
     const move = (event: PointerEvent) => {
       if (calm) return;
+      // Only the bare snow can be swept, not what shows through behind something else.
+      const on = event.target instanceof Element ? event.target : null;
+      if (!on || !canvas.parentElement?.contains(on) || on.closest(COVER)) return;
       const box = canvas.getBoundingClientRect();
       const x = (event.clientX - box.left) / CELL;
       const y = (event.clientY - box.top) / CELL;

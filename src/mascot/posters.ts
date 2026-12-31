@@ -1,13 +1,15 @@
 import type { PickedStyleId } from "@/presets/styles";
 import type { Look } from "./looks";
 
-/** Browsers keep these pictures for a day. Raise this when they are drawn again, so everyone gets the new ones. */
+/** Browsers keep these pictures for a year. Raise this when they are drawn again, so everyone gets the new ones. */
 const DRAWN = 6;
 const art = (name: string) => `/mascot/${name}.webp?v=${DRAWN}`;
 
 /** Still renders of the same Three.js scene. They load first, and stay if WebGL is missing. */
 export const tileArt = (id: PickedStyleId) => art(`icon-${id}`);
 export const heroArt = (look: Look) => art(`hero-${look}`);
+/** The hero picture again, for phones: smaller, and in a lighter format. */
+export const heroSmall = (look: Look) => `/mascot/hero-${look}-small.avif?v=${DRAWN}`;
 export const filmArt = (look: Look, shut = false) => art(`film-${look}${shut ? "-shut" : ""}`);
 /** Die-cut faces with empty eyes. The page draws the pupils, so they can move. */
 export const faceArt = (look: Look, shut = false) => art(`face-${look}${shut ? "-shut" : ""}`);

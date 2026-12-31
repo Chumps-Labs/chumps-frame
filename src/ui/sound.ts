@@ -22,7 +22,6 @@ export type Tap =
   | "stick"
   | "boing"
   | "ripple" // pixels spreading over the mascot
-  | "swoosh" // sweeping pixels away
   | "done"; // the render is finished
 
 /** What a phone's motor does for each, in ms. Browsers without one ignore it. */
@@ -138,24 +137,6 @@ function scoreTap(audio: BaseAudioContext, out: AudioNode, kind: Tap, start: num
       }
       tone("sine", 150, 60, 0, 0.14, 0.45);
       break;
-    case "swoosh": {
-      // A soft brush: noise that opens up and closes again.
-      const source = audio.createBufferSource();
-      source.buffer = noiseFor(audio);
-      const band = audio.createBiquadFilter();
-      band.type = "bandpass";
-      band.Q.value = 0.9;
-      band.frequency.setValueAtTime(700 * pitch, start);
-      band.frequency.exponentialRampToValueAtTime(3400 * pitch, start + 0.13);
-      band.frequency.exponentialRampToValueAtTime(1100 * pitch, start + 0.29);
-      const level = audio.createGain();
-      level.gain.setValueAtTime(0.0001, start);
-      level.gain.exponentialRampToValueAtTime(0.34, start + 0.1);
-      level.gain.exponentialRampToValueAtTime(0.0001, start + 0.29);
-      source.connect(band).connect(level).connect(out);
-      source.start(start);
-      break;
-    }
     case "boing": {
       const source = audio.createOscillator();
       source.type = "triangle";
@@ -178,18 +159,90 @@ function scoreTap(audio: BaseAudioContext, out: AudioNode, kind: Tap, start: num
 
 let output: GainNode | null = null;
 
-/** Play a tap, and buzz on phones that can. Silent when tap feedback is off. */
-export function tap(kind: Tap, pitch = 1) {
-  if (!usePreferences.getState().taps) return;
+/** The shared context and volume, or nothing while sounds are off or the browser would hold them back. */
+function speaker(): { audio: AudioContext; out: GainNode } | null {
+  if (!usePreferences.getState().taps) return null;
   // Hover sounds can come before the first tap. Browsers would hold them back and play them all at once.
-  if (!context && navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
+  if (!context && navigator.userActivation && !navigator.userActivation.hasBeenActive) return null;
   const audio = audioContext();
   if (!output) {
     output = audio.createGain();
     output.gain.value = 0.42;
     output.connect(audio.destination);
   }
-  scoreTap(audio, output, kind, audio.currentTime + 0.002, pitch);
+  return { audio, out: output };
+}
+
+/** Two seconds of soft noise whose end runs into its start, so it can go round without a seam. */
+function softNoise(audio: BaseAudioContext): AudioBuffer {
+  const { sampleRate } = audio;
+  const length = sampleRate * 2;
+  const seam = Math.round(sampleRate * 0.1);
+  const raw = new Float32Array(length + seam);
+  let slow = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const white = Math.random() * 2 - 1;
+    slow += (white - slow) * 0.12;
+    raw[i] = slow * 1.7 + white * 0.16;
+  }
+  const buffer = audio.createBuffer(1, length, sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) {
+    const t = Math.min(1, i / seam);
+    data[i] = raw[i] * Math.sin((t * Math.PI) / 2) + (i < seam ? raw[length + i] * Math.cos((t * Math.PI) / 2) : 0);
+  }
+  return buffer;
+}
+
+let broom: { source: AudioBufferSourceNode; tone: BiquadFilterNode; level: GainNode } | null = null;
+
+/**
+ * One long brush stroke. Call it every frame while something is swept, with how much from 0 to 1. It swells
+ * and brightens with the sweep, bridges the small gaps in between, and fades out by itself afterwards.
+ */
+export function sweepSound(strength: number) {
+  const to = speaker();
+  if (!to) return;
+  const { audio, out } = to;
+  const now = audio.currentTime;
+  if (!broom) {
+    const source = audio.createBufferSource();
+    source.buffer = softNoise(audio);
+    source.loop = true;
+    const floor = audio.createBiquadFilter();
+    floor.type = "highpass";
+    floor.frequency.value = 260;
+    const tone = audio.createBiquadFilter();
+    tone.type = "lowpass";
+    tone.Q.value = 0.3;
+    tone.frequency.value = 900;
+    const level = audio.createGain();
+    level.gain.value = 0;
+    source.connect(floor).connect(tone).connect(level).connect(out);
+    source.start();
+    const mine = { source, tone, level };
+    source.onended = () => {
+      if (broom === mine) broom = null;
+    };
+    broom = mine;
+  }
+  const { source, tone, level } = broom;
+  const amount = Math.min(1, Math.max(0, strength));
+  const heard = level.gain.value;
+  level.gain.cancelScheduledValues(now);
+  level.gain.setValueAtTime(heard, now);
+  level.gain.setTargetAtTime(0.35 + amount * 0.4, now, 0.09);
+  level.gain.setTargetAtTime(0, now + 0.22, 0.13);
+  tone.frequency.setTargetAtTime(1100 + amount * 1500, now, 0.16);
+  source.stop(now + 1.6);
+}
+
+/** Play a tap, and buzz on phones that can. Silent when tap feedback is off. */
+export function tap(kind: Tap, pitch = 1) {
+  const to = speaker();
+  if (!to) return;
+  const { audio, out } = to;
+  scoreTap(audio, out, kind, audio.currentTime + 0.002, pitch);
   const buzz = BUZZ[kind];
   // Browsers refuse, and complain, before the first real tap on the page.
   if (buzz && "vibrate" in navigator && navigator.userActivation?.hasBeenActive && window.matchMedia("(pointer: coarse)").matches) {

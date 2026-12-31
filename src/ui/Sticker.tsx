@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { EASE, gsap, reducedMotion, T } from "./motion";
 import { tap } from "./sound";
+import { useNear } from "./useNear";
 import { findSpot, keepSpot, placeOf, spotAt, type Spot } from "./stickerSpots";
 
 interface StickerProps {
@@ -14,6 +15,8 @@ interface StickerProps {
   /** A name to remember its pasted place by, across visits. */
   keep?: string;
   className?: string;
+  /** On the first screen: load it with the page. Others wait until they are near. */
+  first?: boolean;
   children?: ReactNode;
 }
 
@@ -27,7 +30,7 @@ const CORNER = 0.57;
  * Die-cut art. A corner lifts on hover. A tap peels the whole sticker off and it follows the
  * pointer until the next tap pastes it. Dragging does the same in one movement. Esc puts it back.
  */
-export function Sticker({ src, width, tilt = 0, peel = false, keep, className = "", children }: StickerProps) {
+export function Sticker({ src, width, tilt = 0, peel = false, keep, className = "", first = false, children }: StickerProps) {
   const place = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const front = useRef<HTMLDivElement>(null);
@@ -253,7 +256,9 @@ export function Sticker({ src, width, tilt = 0, peel = false, keep, className = 
     };
   }, [peel, tilt, keep]);
 
-  const mask = { maskImage: `url(${src})`, WebkitMaskImage: `url(${src})` };
+  // Hidden and far away stickers are never downloaded.
+  const near = useNear(body, "400px") || first;
+  const mask = near ? { maskImage: `url(${src})`, WebkitMaskImage: `url(${src})` } : { visibility: "hidden" as const };
   const turn = { transform: `rotate(${tilt}deg)` };
 
   return (
@@ -263,8 +268,8 @@ export function Sticker({ src, width, tilt = 0, peel = false, keep, className = 
         <div ref={shadow} className="sticker-shadow" style={mask} />
         <div ref={front} className="relative size-full">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={src} alt="" width={520} height={520} draggable={false} className="block size-full" />
-          {children}
+          {near && <img src={src} alt="" width={360} height={360} fetchPriority={first ? "high" : undefined} draggable={false} className="block size-full" />}
+          {near && children}
         </div>
         {peel && (
           <div className="sticker-lift">

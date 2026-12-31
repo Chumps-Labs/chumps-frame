@@ -25,6 +25,7 @@
   font-display: swap;
 }
 @font-face {
+  /* Cut down to a to z, for the two handwritten notes. */
   font-family: "Caveat";
   src: url("/fonts/note.woff2") format("woff2");
   font-weight: 500;
@@ -621,6 +622,87 @@ button {
   stroke-width: 2px;
 }
 
+/* Below the first screen: not laid out or painted, and its fonts not fetched, until it is about to be seen. */
+.later {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 480px;
+}
+/* The night sky before its scene has been painted. */
+.night {
+  contain-intrinsic-size: auto 980px;
+  background: linear-gradient(var(--ground), #3650a6 180px, #101a45 300px);
+}
+
+/* A square switch. It reads its state from the button around it. */
+.pixel-switch {
+  position: relative;
+  width: 34px;
+  height: 18px;
+  border: 2px solid var(--ink-2);
+  background: var(--surface);
+  transition: background-color var(--t-quick) linear;
+}
+.pixel-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  background: var(--ink-2);
+  transition: transform var(--t-move) var(--cut);
+}
+[aria-checked="true"] > .pixel-switch {
+  border-color: var(--blue);
+  background: var(--blue);
+}
+[aria-checked="true"] > .pixel-switch::after {
+  background: #fff;
+  transform: translateX(16px);
+}
+
+/* The edge between two dashboard columns: a thin line with a wide place to grab. */
+.resize-handle {
+  position: relative;
+  z-index: 20;
+  display: none;
+  width: 0;
+  flex: none;
+  touch-action: none;
+}
+@media (min-width: 1024px) {
+  .resize-handle {
+    display: block;
+  }
+}
+.resize-handle::before {
+  content: "";
+  position: absolute;
+  inset: 0 -6px;
+  cursor: col-resize;
+}
+.resize-handle::after {
+  content: "";
+  position: absolute;
+  inset: 0 -1.5px;
+  background: var(--blue);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--t-quick) linear;
+}
+.resize-handle:hover::after,
+.resize-handle:focus-visible::after,
+.resize-handle[data-busy]::after {
+  opacity: 1;
+}
+.resize-handle:focus-visible {
+  outline: none;
+}
+html[data-resizing] {
+  cursor: col-resize;
+  user-select: none;
+}
+
 /* A handwritten aside. */
 .note {
   color: #3a419c;
@@ -638,10 +720,11 @@ button {
 
 /* The mascot's canvas is larger than its place on the page and lies behind the words. */
 .mascot-canvas {
+  --bleed: min(150px, 24cqh);
   position: absolute;
-  inset: var(--bleed, 0px);
-  width: calc(100% - 2 * var(--bleed, 0px));
-  height: calc(100% - 2 * var(--bleed, 0px));
+  inset: calc(-1 * var(--bleed));
+  width: calc(100% + 2 * var(--bleed));
+  height: calc(100% + 2 * var(--bleed));
   pointer-events: none;
 }
 

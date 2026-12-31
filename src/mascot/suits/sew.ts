@@ -33,7 +33,7 @@ function yarn(stitches: THREE.Matrix4[], radius: number, colour: string, weave: 
   const material = rough(colour, { map: weave, bumpMap: weave, bumpScale: 1.6, roughness: 0.72, specularIntensity: 0.3, envMapIntensity: 0.55 });
   // The dark gaps in the twist would dull the colour, so it is lifted to match.
   material.color.multiplyScalar(1.45);
-  const mesh = new THREE.InstancedMesh(new THREE.CapsuleGeometry(radius, 1 - radius * 2, 2, 7).rotateZ(Math.PI / 2), material, stitches.length);
+  const mesh = new THREE.InstancedMesh(new THREE.CapsuleGeometry(radius, 1 - radius * 2, 1, 6).rotateZ(Math.PI / 2), material, stitches.length);
   const tint = new THREE.Color();
   stitches.forEach((matrix, i) => {
     mesh.setMatrixAt(i, matrix);
@@ -98,7 +98,10 @@ export function sew(): Suit {
 
   // Green rows run from front to back, all the way round.
   const sides: THREE.Matrix4[] = [];
-  around(0.018, 214).forEach(({ at, out }, row) => bricks(row, -FRONT + 0.05, FRONT - 0.1, 0.23, (z, length) => sides.push(stitch(at.clone().setZ(z), Z, out, length))));
+  around(0.018, 214).forEach(({ at, out }, row) => {
+    // Nobody sees the underside.
+    if (out.y > -0.95) bricks(row, -FRONT + 0.05, FRONT - 0.1, 0.23, (z, length) => sides.push(stitch(at.clone().setZ(z), Z, out, length)));
+  });
   add(yarn(sides, 0.018, GREEN, weave, 0.26));
 
   // The face: cream rows from left to right.

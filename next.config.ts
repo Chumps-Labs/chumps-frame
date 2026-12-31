@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // The development badge sat on top of the Settings button. Errors still show.
+  devIndicators: false,
   async headers() {
     return [
       {
@@ -21,7 +23,7 @@ const nextConfig: NextConfig = {
       },
       {
         source: "/mascot/:path*",
-        headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
     ];
   },
