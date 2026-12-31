@@ -1,4 +1,6 @@
-@import "tailwindcss";
+/* Only the source is read for class names. Without this the whole folder is watched, the logs and films in .local too,
+   and every line the app writes there reloads the page. */
+@import "tailwindcss" source("..");
 @import "../styles/tokens.css";
 @import "../styles/global.css" layer(components);
 

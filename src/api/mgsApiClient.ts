@@ -5,7 +5,7 @@ import { lookNotes, readLook } from "./mock/look";
 import { fitLength, planFilm, type Plan } from "./mock/planner";
 import { CAN_DO, reviseFilm, type Revision } from "./mock/revise";
 import { filmSeconds } from "@/film/timing";
-import { newId, PlainError, type Attachment, type Film, type FilmChange, type FilmRecord, type SiteFacts } from "./types";
+import { newId, PlainError, type Attachment, type Film, type FilmChange, type FilmRecord, type Project, type ProjectChange, type SiteFacts } from "./types";
 import { readColours } from "./videoFrames";
 
 /**
@@ -43,14 +43,21 @@ async function call<T>(path: string, init: { method?: string; body?: unknown; si
     throw new PlainError("The connection dropped. Check your network, then retry.");
   }
   const data = (await answer.json().catch(() => null)) as (T & { error?: string }) | null;
-  if (!answer.ok || !data) throw new PlainError(data?.error ?? "Something went wrong on our side. Retry in a moment.");
+  // The status says whether trying again could ever help.
+  if (!answer.ok || !data) throw Object.assign(new PlainError(data?.error ?? "Something went wrong on our side. Retry in a moment."), { status: answer.status });
   return data;
 }
 
 export const listFilms = async () => (await call<{ films: Film[] }>("/api/films")).films;
 export const loadFilm = (id: string) => call<FilmRecord>(`/api/films/${id}`);
-export const createFilm = ({ id, name, style, format }: Film) =>
-  call("/api/films", { method: "POST", body: { id, name, style, format } });
+export const createFilm = ({ id, name, style, format, project }: Film) =>
+  call("/api/films", { method: "POST", body: { id, name, style, format, project } });
+export const deleteFilm = (id: string) => call(`/api/films/${id}`, { method: "DELETE" });
+export const copyFilm = async (id: string, as: string) => (await call<{ film: Film }>(`/api/films/${id}/copy`, { method: "POST", body: { id: as } })).film;
+export const listProjects = async () => (await call<{ projects: Project[] }>("/api/projects")).projects;
+export const createProject = ({ id, name, notes, pictures }: Project) => call("/api/projects", { method: "POST", body: { id, name, notes, pictures } });
+export const saveProject = (id: string, change: ProjectChange) => call(`/api/projects/${id}`, { method: "PATCH", body: change });
+export const deleteProject = (id: string) => call(`/api/projects/${id}`, { method: "DELETE" });
 export const saveFilm = (id: string, change: FilmChange) => call(`/api/films/${id}`, { method: "PATCH", body: change });
 export const readLink = (link: string, signal: AbortSignal) =>
   call<SiteFacts>("/api/link", { method: "POST", body: { link }, signal });

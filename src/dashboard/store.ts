@@ -5,20 +5,28 @@ import { loadAssets } from "@/film/assets";
 import { filmSeconds } from "@/film/timing";
 import type { Frame, Storyboard } from "@/film/types";
 import { styleName, type Format, type StyleId } from "@/presets/styles";
+import { fillBlanks } from "@/api/blanks";
 import { findFile, keepFile } from "@/api/fileStore";
 import {
   checkStoryboard,
+  copyFilm,
   createFilm,
+  createProject,
+  deleteFilm,
+  deleteProject,
   listFilms,
+  listProjects,
   loadFilm,
   planStoryboard,
   readLink,
   reviseStoryboard,
   saveFilm,
+  saveProject,
 } from "@/api/mgsApiClient";
 import { findLinks } from "@/api/mock/words";
-import { editFilm, readRun, startRun, stopRun, studioStatus, uploadLogo } from "@/api/studioClient";
-import type { AiId, AiProvider, EngineAi, EngineData, RunView, StudioStatus } from "@/api/studioTypes";
+import { clock } from "@/api/progress";
+import { editFilm, filmsInWork, readRun, runOfFilm, startRun, stopRun, studioStatus, takeRun, uploadLogo } from "@/api/studioClient";
+import { isKeyAi, KEY_AIS, type AiId, type AiProvider, type EngineAi, type EngineData, type FilmInWork, type ModelChoice, type RunStep, type RunView, type StudioStatus } from "@/api/studioTypes";
 import {
   newId,
   PlainError,
@@ -28,6 +36,8 @@ import {
   type FilmChange,
   type Message,
   type MessageBody,
+  type Project,
+  type ProjectChange,
   type SiteFacts,
   type Step,
   type Use,
@@ -50,16 +60,28 @@ interface Draft {
   format: Format;
   ai: AiId | "";
   attachments: DraftAttachment[];
+  /** Where a new film will belong. */
+  project?: string;
 }
 
 interface Work {
   kind: "plan" | "render";
   label: string;
   percent: number | null;
+  /** Rough seconds left, for engine runs. */
+  left?: number | null;
+}
+
+/** An engine run being followed: the message that shows it, its latest report and when that arrived. */
+export interface LiveRun {
+  messageId: string;
+  view: RunView;
+  at: number;
 }
 
 interface Studio {
   films: Film[];
+  projects: Project[];
   filmsState: "loading" | "ready" | "failed";
   film: Film | null;
   opening: "no" | "yes" | "missing" | "failed";
@@ -72,6 +94,9 @@ interface Studio {
   work: Work | null;
   /** Whether the engine is up and which AIs are ready. */
   studio: StudioStatus | null;
+  live: LiveRun | null;
+  /** Films that are being made, or were finished while another one was open. */
+  inWork: FilmInWork[];
   /** Hand edits are on their way into the engine. */
   syncing: boolean;
   unsaved: boolean;
@@ -80,7 +105,18 @@ interface Studio {
   files: Record<string, string>;
 
   start: () => void;
+  /** Name, place in the list, project: whatever is changed about a film without opening it. */
+  tidy: (id: string, change: Pick<FilmChange, "name" | "pinned" | "archived" | "project">) => void;
+  /** Resolves to the id of the copy, or to nothing if it could not be made. */
+  duplicate: (id: string) => Promise<string | null>;
+  /** Resolves to true once it is gone. */
+  remove: (id: string) => Promise<boolean>;
+  addProject: (name: string, first?: string) => Project;
+  changeProject: (id: string, change: ProjectChange) => void;
+  removeProject: (id: string) => Promise<boolean>;
   refreshStudio: (fresh?: boolean) => void;
+  /** The model for one AI, for every film sent from this browser from now on. */
+  pick: (ai: EngineAi, choice: ModelChoice) => void;
   setLogo: (data: string) => Promise<void>;
   setDraft: (next: Partial<Draft>) => void;
   addFiles: (files: File[]) => void;
@@ -104,11 +140,43 @@ export const framesOf = (format: Format): Frame[] => (format === "both" ? ["16:9
 export const fileKey = (versionId: string, frame: Frame) => `${versionId}:${frame}`;
 
 /** Without a choice, the free local model if it is on, then a signed-in plan, then an API key. */
-const ORDER: EngineAi[] = ["qwen", "chatgpt", "claude", "api"];
+const ORDER: EngineAi[] = ["qwen", "chatgpt", "claude", "antigravity", "opencode", ...KEY_AIS];
+
+/** The film an AI on this computer is making, unless it is the open one. There is room for one at a time. */
+export const madeHere = (inWork: FilmInWork[], open?: string) => inWork.find((w) => w.local && w.state === "running" && w.filmId !== open);
+
+const PICKS = "chumps-frame-picks";
+type Picks = Partial<Record<EngineAi, ModelChoice & { name: string }>>;
+const readPicks = (): Picks => {
+  try {
+    return (JSON.parse(window.localStorage.getItem(PICKS) ?? "{}") as Picks | null) ?? {};
+  } catch {
+    return {};
+  }
+};
+/** The AIs as this browser sees them: each with the model picked here, or a word that it is no longer offered. */
+function asPicked(studio: StudioStatus): StudioStatus {
+  const picks = readPicks();
+  const providers = studio.providers.map((p): AiProvider => {
+    const pick = picks[p.id];
+    if (!pick?.model || (p.id === "qwen" && !p.models.some((m) => m.id === pick.model))) return p;
+    const model = p.models.find((m) => m.id === pick.model);
+    if (!model && p.models.length && !isKeyAi(p.id)) return { ...p, gone: pick.name };
+    return { ...p, model: pick.model, effort: pick.effort, picked: true, gone: undefined, local: p.id === "qwen" || p.id === "api" ? p.local : Boolean(model?.local) };
+  });
+  return { ...studio, providers };
+}
 
 export function chosenAi(draft: AiId | "", studio: StudioStatus | null): AiId | "" {
   if (draft) return draft;
   return ORDER.find((id) => studio?.providers.some((p) => p.id === id && p.ready)) ?? "";
+}
+
+/** The page is being closed or loaded again. */
+let leaving = false;
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => (leaving = true));
+  window.addEventListener("pageshow", () => (leaving = false));
 }
 
 const isWide = () => window.matchMedia("(min-width: 1024px)").matches;
@@ -122,6 +190,7 @@ function stamp(): string {
 
 const pause = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
+    if (signal.aborted) return reject(new DOMException("Stopped", "AbortError"));
     const timer = window.setTimeout(resolve, ms);
     signal.addEventListener("abort", () => {
       window.clearTimeout(timer);
@@ -135,7 +204,16 @@ async function atLeast<T>(ms: number, signal: AbortSignal, act: Promise<T>): Pro
   return result;
 }
 
-const emptyDraft = (style: StyleId, format: Format, ai: AiId | ""): Draft => ({ text: "", style, format, ai, attachments: [] });
+/** The AI that a film was last sent to; not known for films from before this was kept. */
+const sentTo = (messages: Message[]): AiId | undefined => messages.flatMap((m) => (m.body.type === "you" && m.body.ai && m.body.ai !== "demo" ? [m.body.ai] : [])).at(-1);
+const emptyDraft = (style: StyleId, format: Format, ai: AiId | "", project?: string): Draft => ({ text: "", style, format, ai, attachments: [], project });
+
+/** What a new film is told about the project it belongs to. */
+const aboutOf = (project: Project | undefined) => (project ? `Project: ${project.name}${project.notes.trim() ? `\n${project.notes.trim()}` : ""}` : undefined);
+
+/** What the thread keeps of a run: its steps, and how long the finished ones took. */
+const recorded = (steps: RunStep[]): Step[] =>
+  steps.map((s) => ({ state: s.state, label: s.state === "done" && (s.seconds ?? 0) >= 5 ? `${s.label} · ${clock(s.seconds!)}` : s.label }));
 
 /** Asks about a run until it finishes. A few failed asks are forgiven: the work carries on in the server. */
 async function follow(id: string, signal: AbortSignal, seen: (view: RunView) => void): Promise<RunView> {
@@ -144,6 +222,8 @@ async function follow(id: string, signal: AbortSignal, seen: (view: RunView) => 
     await pause(1200, signal);
     try {
       const view = await readRun(id);
+      // Another film may have been opened while this was asked.
+      if (signal.aborted) throw new DOMException("Stopped", "AbortError");
       misses = 0;
       seen(view);
       if (view.state !== "running") return view;
@@ -166,6 +246,8 @@ const plainAttachment = ({ id, kind, use, name, link, note, pictures }: DraftAtt
 const reasonOf = (error: unknown, fallback: string) => (error instanceof PlainError ? error.message : fallback);
 
 let running: AbortController | null = null;
+/** Why a page stops following: the person went to look at another film, and this one goes on being made. */
+const LEFT = "left";
 let editTimer = 0;
 const readers = new Map<string, AbortController>();
 /** Links that did not open. They are left out until someone presses Retry. */
@@ -187,7 +269,14 @@ export const useStudio = create<Studio>()((set, get) => {
         queue.shift();
         wait = 4000;
         if (get().unsaved) set({ unsaved: false });
-      } catch {
+      } catch (error) {
+        // A change the server refuses would block every later one for ever, so it is let go.
+        if ((error as { status?: number }).status === 400) {
+          queue.shift();
+          console.error("A change could not be saved:", error);
+          set({ notice: "Part of this chat could not be saved. The film itself is kept by the engine." });
+          continue;
+        }
         set({ unsaved: true });
         retryTimer = window.setTimeout(() => void flush(), wait);
         wait = Math.min(60_000, wait * 2);
@@ -236,6 +325,7 @@ export const useStudio = create<Studio>()((set, get) => {
         messages: s.messages.map((m) => (m.id === message.id ? { ...m, body: { type: "progress", steps } } : m)),
       }));
     return {
+      id: message.id,
       mark(at: number, state: Step["state"]) {
         steps = steps.map((step, i) => (i === at ? { ...step, state } : step));
         if (state === "working") set((s) => ({ work: s.work && { ...s.work, label: steps[at].label } }));
@@ -251,29 +341,31 @@ export const useStudio = create<Studio>()((set, get) => {
     };
   };
 
-  /** Follows one engine run, showing its steps in the thread. Stopping the screen stops the run. */
-  const engineRun = async (
-    request: Parameters<typeof startRun>[0],
-    signal: AbortSignal,
-    lines: ReturnType<typeof progress>,
-  ): Promise<RunView> => {
-    const started = await startRun(request);
-    const stop = () => void stopRun(started.id).catch(() => {});
+  /** Follows one engine run, showing its steps in the thread. The Stop button stops it; leaving the film does not. */
+  const engineRun = async (started: RunView, signal: AbortSignal, lines: ReturnType<typeof progress>): Promise<RunView> => {
+    const stop = () => {
+      if (signal.reason !== LEFT) void stopRun(started.id).catch(() => {});
+    };
+    if (signal.aborted) stop();
     signal.addEventListener("abort", stop);
+    const show = (view: RunView) => {
+      lines.set(recorded(view.steps));
+      const now = view.steps.findLast((s) => s.state === "working")?.label;
+      set((s) => ({
+        live: { messageId: lines.id, view, at: Date.now() },
+        work: s.work && { ...s.work, label: now ?? s.work.label, percent: view.percent, left: view.left },
+      }));
+    };
     try {
-      const view = await follow(started.id, signal, (v) => {
-        lines.set(v.steps);
-        const now = v.steps.findLast((s) => s.state === "working")?.label ?? v.steps.at(-1)?.label;
-        set((s) => ({ work: s.work && { ...s.work, label: [now, v.detail].filter(Boolean).join(": ") || s.work.label, percent: v.percent } }));
-      });
+      show(started);
+      watchWork();
+      const view = started.state === "running" ? await follow(started.id, signal, show) : started;
       if (view.state === "stopped") throw new DOMException("Stopped", "AbortError");
-      if (view.state === "failed") {
-        lines.set(view.steps);
-        throw new PlainError(view.error ?? "The engine run failed.");
-      }
+      if (view.state === "failed") throw new PlainError(view.error ?? "The engine run failed.");
       return view;
     } finally {
       signal.removeEventListener("abort", stop);
+      set((s) => (s.live?.messageId === lines.id ? { live: null } : {}));
     }
   };
 
@@ -334,9 +426,126 @@ export const useStudio = create<Studio>()((set, get) => {
     return version;
   };
 
-  /** Leaving a film stops its work and saves its last edit first. */
+  /** Asks now and then which films are being made, for as long as any is. */
+  let workTimer = 0;
+  const watchWork = () => {
+    window.clearTimeout(workTimer);
+    const ask = async () => {
+      const films = await filmsInWork().catch(() => get().inWork);
+      set({ inWork: films });
+      if (films.some((f) => f.state === "running")) workTimer = window.setTimeout(ask, 4000);
+    };
+    workTimer = window.setTimeout(ask, 300);
+  };
+
+  /** What a run came to, saved in the film it belongs to. Only then is it off the server's hands. */
+  const settled = (id: string) => {
+    save(() => takeRun(id));
+    set((s) => ({ inWork: s.inWork.filter((f) => f.filmId !== s.film?.id) }));
+  };
+  const planned = (view: RunView, why: string, lines: ReturnType<typeof progress>) => {
+    const film = get().film!;
+    const first = !get().versions.at(-1)?.board.engine;
+    const result = view.result ?? {};
+    if (result.ask || !result.board) {
+      lines.drop();
+      keep({ messages: say({ type: "say", text: result.ask ?? "The engine sent no storyboard. Try again." }) });
+      return settled(view.id);
+    }
+    if (result.format && result.format !== film.format) applyFormat(result.format);
+    if (first && result.name) {
+      touch({ name: result.name });
+      keep({ name: result.name });
+    }
+    const version = addVersion(result.board, (first ? "First storyboard" : why.trim() || "New pictures").slice(0, 200));
+    const told = say({ type: "say", text: (result.reply ?? "Here is the storyboard.").slice(0, 4000) }, { type: "storyboard", versionId: version.id });
+    tap("done");
+    keep({ messages: [lines.message(), ...told], versions: [version] });
+    touch({});
+    settled(view.id);
+    if (isWide()) set({ panel: { open: true, tab: "Preview", versionId: null } });
+  };
+  const rendered = (view: RunView, versionId: string, lines: ReturnType<typeof progress>) => {
+    const files: FileInfo[] = view.result?.files ?? [];
+    const current = get().versions.find((v) => v.id === versionId)!;
+    const done = { ...current, rendered: true };
+    set((s) => ({
+      versions: s.versions.map((v) => (v.id === versionId ? done : v)),
+      files: { ...s.files, ...Object.fromEntries(files.map((f) => [fileKey(versionId, f.frame), f.url!])) },
+    }));
+    const told = say({ type: "film", versionId, files });
+    tap("done");
+    keep({ messages: [lines.message(), ...told], versions: [done] });
+    touch({});
+    settled(view.id);
+    if (isWide()) set({ panel: { open: true, tab: "Preview", versionId: null } });
+  };
+  /** When a film last went on by itself after the app had broken off. */
+  const resumed = new Map<string, number>();
+  /** Waits until the app answers again, for a minute at most. */
+  const backAgain = async () => {
+    for (let i = 0; i < 30; i++) {
+      await new Promise((r) => window.setTimeout(r, 2000));
+      if (await fetch("/api/health").then((r) => r.ok, () => false)) return true;
+    }
+    return false;
+  };
+  const ended = (error: unknown, signal: AbortSignal, kind: "plan" | "render", lines: ReturnType<typeof progress>, run: string) => {
+    // The browser drops its requests when the page is left; the film goes on all the same.
+    if (leaving) return;
+    if (signal.aborted) {
+      lines.drop();
+      // A new film keeps what the AI has made of it; one that is being changed stays as it was.
+      const kept = get().versions.length ? "Stopped. Nothing changed." : "Stopped. What was made so far is kept: send “continue” to go on from here.";
+      keep({ messages: say({ type: "say", text: kind === "plan" ? kept : "Stopped. The storyboard is still here, so you can render again." }) });
+      return;
+    }
+    const reason = reasonOf(error, kind === "plan" ? "Planning stopped unexpectedly." : "Rendering stopped unexpectedly.").slice(0, 1000);
+    // The app itself broke off and started again. Everything made so far is on disk, so it goes on without being asked, once.
+    const film = get().film?.id;
+    if (film && /^The app (restarted while|is not answering)/.test(reason) && Date.now() - (resumed.get(film) ?? 0) > 10 * 60_000) {
+      resumed.set(film, Date.now());
+      keep({ messages: say({ type: "say", text: "The app had to start again. Going on from where it stopped." }) });
+      if (run) settled(run);
+      void backAgain().then((there) => {
+        if (there && get().film?.id === film && !get().work) get().retry(kind);
+      });
+      return;
+    }
+    const told = say({ type: "failed", text: reason, retry: kind });
+    keep({ messages: [lines.message(), ...told] });
+    if (run) settled(run);
+  };
+
+  /** Goes on with what the engine is making for the open film, or takes what it made while another one was open. */
+  const goOn = async (film: Film) => {
+    const found = await runOfFilm(film.id).catch(() => null);
+    if (!found || get().film?.id !== film.id || get().work) return;
+    const controller = new AbortController();
+    running = controller;
+    const { signal } = controller;
+    set({ work: { kind: found.kind, label: "Starting", percent: found.percent } });
+    const lines = progress(["Starting"]);
+    const version = get().versions.at(-1);
+    try {
+      const view = await engineRun(found, signal, lines);
+      const last = get().messages.findLast((m) => m.body.type === "you")?.body;
+      if (found.kind === "plan") planned(view, last?.type === "you" ? last.text : "", lines);
+      else if (version) rendered(view, version.id, lines);
+    } catch (error) {
+      if (get().film?.id !== film.id) return;
+      ended(error, signal, found.kind, lines, found.id);
+    } finally {
+      if (running === controller) {
+        running = null;
+        set({ work: null });
+      }
+    }
+  };
+
+  /** Leaving a film saves its last edit. What the engine makes for it goes on. */
   const leave = () => {
-    running?.abort();
+    running?.abort(LEFT);
     running = null;
     saveEdit();
     if (syncTimer) void syncNow();
@@ -351,59 +560,60 @@ export const useStudio = create<Studio>()((set, get) => {
     const before = get().versions.at(-1);
     const previous = before?.board.engine;
     // Until there is an engine film, every message so far is part of the brief.
-    const text = previous ? latest : get().messages.flatMap((m) => (m.body.type === "you" ? [m.body.text] : [])).join("\n");
-    const attachments = previous ? sent : get().attachments;
+    const said = get().messages.flatMap((m) => (m.body.type === "you" ? [m.body.text] : []));
+    // A template sent with its blanks still in it is asked about first, before anything is made.
+    const filled = previous ? { text: latest } : fillBlanks(said);
+    if ("ask" in filled) {
+      running = null;
+      keep({ messages: say({ type: "say", text: filled.ask }) });
+      return;
+    }
+    const { text } = filled;
+    // A new film starts with what its project knows: its pictures of the product, and its notes.
+    const project = previous ? undefined : get().projects.find((p) => p.id === film.project);
+    const own = previous ? sent : get().attachments;
+    const attachments: Attachment[] = project?.pictures.length ? [{ id: project.id, kind: "images", use: "product", name: project.name, note: "", pictures: project.pictures }, ...own] : own;
     set({ work: { kind: "plan", label: "Starting", percent: null } });
     const lines = progress(["Starting"]);
+    let run = "";
     try {
       if (previous) await syncNow();
       const palette = await readColours(attachments.filter((a) => a.use === "look").flatMap((a) => a.pictures));
-      const view = await engineRun(
-        {
-          kind: "plan",
-          filmId: film.id,
-          ai,
-          text: text.slice(0, 12_000),
-          style: film.style,
-          format: film.format,
-          attachments,
-          palette,
-          previous: previous && get().versions.at(-1)?.board.engine,
-        },
-        signal,
-        lines,
-      );
-      const result = view.result ?? {};
-      if (result.ask || !result.board) {
-        lines.drop();
-        keep({ messages: say({ type: "say", text: result.ask ?? "The engine sent no storyboard. Try again." }) });
-        return;
-      }
-      if (!previous && result.name) {
-        touch({ name: result.name });
-        keep({ name: result.name });
-      }
-      const version = addVersion(result.board, (previous ? text.trim() || "New pictures" : "First storyboard").slice(0, 200));
-      const told = say({ type: "say", text: (result.reply ?? "Here is the storyboard.").slice(0, 4000) }, { type: "storyboard", versionId: version.id });
-      tap("done");
-      keep({ messages: [lines.message(), ...told], versions: [version] });
-      touch({});
-      if (isWide()) set({ panel: { open: true, tab: "Preview", versionId: null } });
+      const provider = get().studio?.providers.find((p) => p.id === ai);
+      const started = await startRun({
+        kind: "plan",
+        filmId: film.id,
+        ai,
+        // What nobody picked is the app's own suggestion, and may change if it is not to be had.
+        choice: provider?.picked ? { model: provider.model, effort: provider.effort } : undefined,
+        text: text.slice(0, 20_000),
+        style: film.style,
+        format: film.format,
+        attachments,
+        palette,
+        about: aboutOf(project),
+        previous: previous && get().versions.at(-1)?.board.engine,
+        ...(previous && before!.board.style !== film.style && { restyle: true }),
+      });
+      run = started.id;
+      planned(await engineRun(started, signal, lines), text, lines);
     } catch (error) {
       if (get().film?.id !== film.id) return;
-      if (signal.aborted) {
-        lines.drop();
-        keep({ messages: say({ type: "say", text: "Stopped. Nothing changed." }) });
-      } else {
-        const told = say({ type: "failed", text: reasonOf(error, "Planning stopped unexpectedly.").slice(0, 1000), retry: "plan" });
-        keep({ messages: [lines.message(), ...told] });
-      }
+      ended(error, signal, "plan", lines, run);
     } finally {
       if (running === controller) {
         running = null;
         set({ work: null });
       }
     }
+  };
+
+  /** Why the AI picked cannot begin now: it runs on this computer and is making another film. */
+  const taken = (): string => {
+    const { draft, studio, inWork, film, films } = get();
+    const ai = studio?.providers.find((p) => p.id === chosenAi(draft.ai, studio));
+    const other = ai?.local ? madeHere(inWork, film?.id) : undefined;
+    return other ? `${ai!.name} is making “${films.find((f) => f.id === other.filmId)?.name ?? "another film"}” and makes one film at a time. Wait for it, or pick an AI plan for this one.` : "";
   };
 
   const plan = async (latest: string, sent: Attachment[]) => {
@@ -519,6 +729,7 @@ export const useStudio = create<Studio>()((set, get) => {
 
   return {
     films: [],
+    projects: [],
     filmsState: "loading",
     film: null,
     opening: "no",
@@ -529,6 +740,8 @@ export const useStudio = create<Studio>()((set, get) => {
     notice: "",
     work: null,
     studio: null,
+    live: null,
+    inWork: [],
     syncing: false,
     unsaved: false,
     panel: { open: false, tab: "Preview", versionId: null },
@@ -540,14 +753,97 @@ export const useStudio = create<Studio>()((set, get) => {
         (films) => set((s) => ({ filmsState: "ready", films: [...s.films.filter((f) => !films.some((g) => g.id === f.id)), ...films] })),
         () => set({ filmsState: "failed" }),
       );
+      listProjects().then(
+        (projects) => set((s) => ({ projects: [...s.projects.filter((p) => !projects.some((q) => q.id === p.id)), ...projects] })),
+        () => {},
+      );
+      watchWork();
       get().refreshStudio();
+    },
+
+    tidy(id, change) {
+      const next = (f: Film): Film => ({
+        ...f,
+        ...(change.name && { name: change.name }),
+        ...(change.pinned !== undefined && { pinned: change.pinned || undefined }),
+        ...(change.archived !== undefined && { archived: change.archived || undefined }),
+        ...(change.project !== undefined && { project: change.project ?? undefined }),
+      });
+      set((s) => ({ films: s.films.map((f) => (f.id === id ? next(f) : f)), film: s.film?.id === id ? next(s.film) : s.film }));
+      save(() => saveFilm(id, change));
+    },
+
+    async duplicate(id) {
+      try {
+        // What is still on its way to the server belongs in the copy, too.
+        saveEdit();
+        await flush();
+        const film = await copyFilm(id, newId());
+        set((s) => ({ films: [film, ...s.films] }));
+        return film.id;
+      } catch (error) {
+        set({ notice: reasonOf(error, "That film could not be copied.") });
+        return null;
+      }
+    },
+
+    async remove(id) {
+      try {
+        if (get().film?.id === id) running?.abort(LEFT);
+        await deleteFilm(id);
+        set((s) => ({ films: s.films.filter((f) => f.id !== id), inWork: s.inWork.filter((w) => w.filmId !== id) }));
+        return true;
+      } catch (error) {
+        set({ notice: reasonOf(error, "That film could not be deleted.") });
+        return false;
+      }
+    },
+
+    addProject(name, first) {
+      const now = new Date().toISOString();
+      const project: Project = { id: newId(), name: name.trim().slice(0, 80) || "New project", notes: "", pictures: [], createdAt: now, updatedAt: now };
+      set((s) => ({ projects: [...s.projects, project] }));
+      save(() => createProject(project));
+      if (first) get().tidy(first, { project: project.id });
+      return project;
+    },
+
+    changeProject(id, change) {
+      set((s) => ({ projects: s.projects.map((p) => (p.id === id ? { ...p, ...change } : p)) }));
+      save(() => saveProject(id, change));
+    },
+
+    async removeProject(id) {
+      try {
+        await flush();
+        await deleteProject(id);
+        const out = (f: Film): Film => (f.project === id ? { ...f, project: undefined } : f);
+        set((s) => ({ projects: s.projects.filter((p) => p.id !== id), films: s.films.map(out), film: s.film && out(s.film), draft: s.draft.project === id ? { ...s.draft, project: undefined } : s.draft }));
+        return true;
+      } catch (error) {
+        set({ notice: reasonOf(error, "That project could not be deleted.") });
+        return false;
+      }
     },
 
     refreshStudio(fresh = false) {
       studioStatus(fresh).then(
-        (studio) => set({ studio }),
-        () => set({ studio: { engine: false, providers: [] } }),
+        (studio) => {
+          set({ studio: asPicked(studio) });
+          if (studio.checking) window.setTimeout(() => get().refreshStudio(), 2500);
+        },
+        () => set({ studio: { engine: false, providers: [], timings: {} } }),
       );
+    },
+
+    pick(ai, choice) {
+      const name = get().studio?.providers.find((p) => p.id === ai)?.models.find((m) => m.id === choice.model)?.name ?? choice.model;
+      try {
+        window.localStorage.setItem(PICKS, JSON.stringify({ ...readPicks(), [ai]: { ...choice, name } }));
+      } catch {
+        // Without storage the pick lasts as long as the page.
+      }
+      set((s) => ({ studio: s.studio && { ...s.studio, providers: s.studio.providers.map((p) => (p.id === ai ? { ...p, ...choice, picked: true, gone: undefined } : p)) } }));
     },
 
     async setLogo(data) {
@@ -651,9 +947,11 @@ export const useStudio = create<Studio>()((set, get) => {
           versions: record.versions,
           attachments: record.attachments,
           opening: "no",
-          draft: emptyDraft(record.film.style, record.film.format, s.draft.ai),
+          // A film goes on with the AI it was made with, whatever was picked for another one since.
+          draft: emptyDraft(record.film.style, record.film.format, sentTo(record.messages) ?? usePreferences.getState().ai, record.film.project),
           panel: { ...s.panel, open: record.versions.length > 0 && isWide() },
         }));
+        void goOn(record.film);
         for (const message of record.messages) {
           if (message.body.type !== "film") continue;
           const { versionId } = message.body;
@@ -677,7 +975,8 @@ export const useStudio = create<Studio>()((set, get) => {
     clear() {
       if (!get().film && get().opening === "no") return;
       leave();
-      const { style, format, ai } = get().draft;
+      const { style, format, project } = get().draft;
+      const ai = usePreferences.getState().ai;
       set({
         film: null,
         work: null,
@@ -686,14 +985,15 @@ export const useStudio = create<Studio>()((set, get) => {
         versions: [],
         attachments: [],
         notice: "",
-        draft: emptyDraft(style, format, ai),
+        // The next film stays in the project one is working in.
+        draft: emptyDraft(style, format, ai, project),
         panel: { open: false, tab: "Preview", versionId: null },
       });
     },
 
     send() {
       const { draft, work, studio } = get();
-      const text = draft.text.trim();
+      const text = draft.text.trim().slice(0, 20_000);
       if (work || draft.attachments.some((a) => a.state === "reading")) return;
       // Say what is missing before the message leaves the box.
       const ai = chosenAi(draft.ai, studio);
@@ -705,7 +1005,9 @@ export const useStudio = create<Studio>()((set, get) => {
             ? "No AI is ready yet. Open the AI button to see what each one needs, or pick Demo."
             : provider && !provider.ready
               ? `${provider.name}: ${provider.note}`
-              : "";
+              : provider?.gone
+                ? `${provider.name} does not offer ${provider.gone} any more. Pick another model in the menu beside Send.`
+              : taken();
         if (problem) {
           set({ notice: problem });
           get().refreshStudio(true);
@@ -720,7 +1022,7 @@ export const useStudio = create<Studio>()((set, get) => {
 
       if (!get().film) {
         const name = (text || added[0].name).replace(/\s+/g, " ").slice(0, 60);
-        const film: Film = { id: newId(), name, style: draft.style, format: draft.format, updatedAt: new Date().toISOString() };
+        const film: Film = { id: newId(), name, style: draft.style, format: draft.format, updatedAt: new Date().toISOString(), ...(draft.project && { project: draft.project }) };
         set((s) => ({ film, films: [film, ...s.films] }));
         save(() => createFilm(film));
         window.history.pushState(null, "", `/films/${film.id}`);
@@ -729,7 +1031,7 @@ export const useStudio = create<Studio>()((set, get) => {
         keep({ style: draft.style, format: draft.format });
       }
 
-      const told = say({ type: "you", text, attachmentIds: added.map((a) => a.id), style: draft.style, format: draft.format });
+      const told = say({ type: "you", text, attachmentIds: added.map((a) => a.id), style: draft.style, format: draft.format, ...(ai && { ai }) });
       set((s) => ({
         attachments: [...s.attachments, ...added],
         draft: { ...s.draft, text: "", attachments: [] },
@@ -745,6 +1047,8 @@ export const useStudio = create<Studio>()((set, get) => {
 
     retry(kind) {
       if (get().work) return;
+      const busy = kind === "plan" ? taken() : "";
+      if (busy) return set({ notice: busy });
       set((s) => ({ messages: s.messages.filter((m, i) => !(i === s.messages.length - 1 && m.body.type === "failed")) }));
       if (kind === "render") {
         get().render();
@@ -770,34 +1074,15 @@ export const useStudio = create<Studio>()((set, get) => {
 
       if (engine) {
         void (async () => {
+          let run = "";
           try {
             await syncNow();
-            const view = await engineRun(
-              { kind: "render", filmId: film.id, format: film.format, draft: draft === true, engine: get().versions.at(-1)!.board.engine! },
-              signal,
-              lines,
-            );
-            const files: FileInfo[] = view.result?.files ?? [];
-            const current = get().versions.find((v) => v.id === version.id)!;
-            const done = { ...current, rendered: true };
-            set((s) => ({
-              versions: s.versions.map((v) => (v.id === version.id ? done : v)),
-              files: { ...s.files, ...Object.fromEntries(files.map((f) => [fileKey(version.id, f.frame), f.url!])) },
-            }));
-            const told = say({ type: "film", versionId: version.id, files });
-            tap("done");
-            keep({ messages: [lines.message(), ...told], versions: [done] });
-            touch({});
-            if (isWide()) set({ panel: { open: true, tab: "Preview", versionId: null } });
+            const started = await startRun({ kind: "render", filmId: film.id, format: film.format, draft: draft === true, engine: get().versions.at(-1)!.board.engine! });
+            run = started.id;
+            rendered(await engineRun(started, signal, lines), version.id, lines);
           } catch (error) {
             if (get().film?.id !== film.id) return;
-            if (signal.aborted) {
-              lines.drop();
-              keep({ messages: say({ type: "say", text: "Stopped. The storyboard is still here, so you can render again." }) });
-            } else {
-              const told = say({ type: "failed", text: reasonOf(error, "Rendering stopped unexpectedly.").slice(0, 1000), retry: "render" });
-              keep({ messages: [lines.message(), ...told] });
-            }
+            ended(error, signal, "render", lines, run);
           } finally {
             if (running === controller) {
               running = null;
@@ -883,7 +1168,9 @@ export const useStudio = create<Studio>()((set, get) => {
     restore(versionId) {
       const old = get().versions.find((v) => v.id === versionId);
       if (!old || get().work) return;
-      const version = addVersion(old.board, `Version ${old.number} restored`);
+      // It comes back with the things it showed, whatever was built anew under the same names since then.
+      const engine = old.board.engine && { ...old.board.engine, at: old.board.engine.at ?? old.at };
+      const version = addVersion({ ...old.board, ...(engine && { engine }) }, `Version ${old.number} restored`);
       const seconds = Math.round(filmSeconds(old.board));
       const told = say(
         { type: "say", text: `Version ${old.number} is back: ${old.board.shots.length} shots, ${seconds} seconds, in ${styleName(old.board.style)}.` },

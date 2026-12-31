@@ -37,16 +37,42 @@ export function codexBin(): string | null {
   return existsSync(app) ? app : null;
 }
 
+/** Google Antigravity's command line. */
+export function agyBin(): string | null {
+  if (process.env.CHUMPS_AGY_BIN) return process.env.CHUMPS_AGY_BIN;
+  if (!WINDOWS) return onPath("agy");
+  const exe = onPath("agy.exe");
+  if (exe) return exe;
+  const local = join(process.env.LOCALAPPDATA ?? "", "agy", "bin", "agy.exe");
+  return existsSync(local) ? local : null;
+}
+
+/** OpenCode. npm puts a script on the path; the program itself sits in the package beside it. */
+export function opencodeBin(): string | null {
+  if (process.env.CHUMPS_OPENCODE_BIN) return process.env.CHUMPS_OPENCODE_BIN;
+  if (!WINDOWS) return onPath("opencode");
+  const exe = onPath("opencode.exe");
+  if (exe) return exe;
+  const shim = onPath("opencode.cmd");
+  const bundled = shim && join(shim, "..", "node_modules", "opencode-ai", "bin", "opencode.exe");
+  if (bundled && existsSync(bundled)) return bundled;
+  const local = join(homedir(), ".opencode", "bin", "opencode.exe");
+  return existsSync(local) ? local : null;
+}
+
 /**
  * The environment each tool runs in. Session variables of any parent agent are
  * dropped. For a subscription, API keys and custom endpoints are dropped too,
  * so the person's own plan is used and nothing is billed per call.
  */
-export function envFor(tool: "claude" | "claude-custom" | "codex"): NodeJS.ProcessEnv {
+export function envFor(tool: "claude" | "claude-custom" | "codex" | "antigravity" | "opencode"): NodeJS.ProcessEnv {
   const drop = {
     claude: /^(?:ANTHROPIC_|OPENROUTER_|CLAUDECODE$|CLAUDE_(?:CODE|AGENT|PREVIEW|PID))/i,
     "claude-custom": /^(?:CLAUDECODE$|CLAUDE_(?:CODE|AGENT|PREVIEW|PID))/i,
     codex: /^(?:OPENAI_|CODEX_API_KEY$)/i,
+    antigravity: /^(?:GEMINI_|GOOGLE_|ANTIGRAVITY_)/i,
+    // Its services are the ones signed in to there, keys in the environment included.
+    opencode: /^(?:OPENCODE|CLAUDECODE$|CLAUDE_(?:CODE|AGENT|PREVIEW|PID))/i,
   }[tool];
   return Object.fromEntries(Object.entries(process.env).filter(([name]) => !drop.test(name))) as NodeJS.ProcessEnv;
 }
@@ -60,7 +86,15 @@ export interface Ran {
 export function run(
   exe: string,
   args: string[],
-  o: { input?: string; cwd?: string; env?: NodeJS.ProcessEnv; signal?: AbortSignal; timeoutMs?: number } = {},
+  o: {
+    input?: string;
+    cwd?: string;
+    env?: NodeJS.ProcessEnv;
+    signal?: AbortSignal;
+    timeoutMs?: number;
+    /** Reads what it complains about; answering true ends it. */
+    giveUp?: (log: string) => boolean;
+  } = {},
 ): Promise<Ran> {
   return new Promise((done, fail) => {
     if (o.signal?.aborted) return fail(new DOMException("Stopped", "AbortError"));
@@ -68,12 +102,15 @@ export function run(
     let stdout = "";
     let stderr = "";
     child.stdout.setEncoding("utf8").on("data", (d: string) => (stdout += d));
-    child.stderr.setEncoding("utf8").on("data", (d: string) => (stderr = (stderr + d).slice(-20_000)));
     // On Windows a tool can start helpers of its own, so the whole tree is ended.
     const kill = () => {
       if (WINDOWS && child.pid) spawn("taskkill", ["/T", "/F", "/PID", String(child.pid)], { windowsHide: true });
       else child.kill("SIGKILL");
     };
+    child.stderr.setEncoding("utf8").on("data", (d: string) => {
+      stderr = (stderr + d).slice(-20_000);
+      if (o.giveUp?.(stderr)) kill();
+    });
     const timer = setTimeout(kill, o.timeoutMs ?? 15 * 60_000);
     const stop = () => kill();
     o.signal?.addEventListener("abort", stop);

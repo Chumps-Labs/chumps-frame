@@ -4,16 +4,19 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { WatchingSticker } from "@/mascot/WatchingSticker";
 import { isStyleId } from "@/presets/styles";
-import { Button, IconButton } from "@/ui/Button";
-import { Layout } from "@/ui/icons";
+import { Button, IconButton, PixelButton } from "@/ui/Button";
+import { Folder, Layout } from "@/ui/icons";
 import { useLoadPreferences, usePreferences } from "@/ui/preferences";
 import { Composer } from "./Composer";
+import { sendEstimate } from "./estimates";
 import { PixelSnow } from "./PixelSnow";
 import { PreviewPanel } from "./PreviewPanel";
+import { ProjectDialog } from "./ProjectDialog";
+import { ProjectPicker } from "./ProjectPicker";
 import { Settings } from "./Settings";
 import { Sidebar } from "./Sidebar";
 import { StatusBar } from "./StatusBar";
-import { chosenAi, useStudio } from "./store";
+import { chosenAi, madeHere, useStudio } from "./store";
 import { Thread } from "./Thread";
 
 const isTyping = (target: EventTarget | null) =>
@@ -28,6 +31,7 @@ export function Dashboard() {
   const [drawer, setDrawer] = useState(false);
   const [settings, setSettings] = useState(false);
   const [dropping, setDropping] = useState(false);
+  const [about, setAbout] = useState<string | null>(null);
 
   const film = useStudio((s) => s.film);
   const opening = useStudio((s) => s.opening);
@@ -38,7 +42,28 @@ export function Dashboard() {
   const versions = useStudio((s) => s.versions.length);
   const panelOpen = useStudio((s) => s.panel.open);
   const status = useStudio((s) => s.studio);
+  const inWork = useStudio((s) => s.inWork);
+  const films = useStudio((s) => s.films);
+  const project = useStudio((s) => s.projects.find((p) => p.id === s.film?.project));
+  const latest = useStudio((s) => s.versions.at(-1));
   const studio = useStudio.getState();
+  const ai = chosenAi(draft.ai, status);
+  const provider = status?.providers.find((p) => p.id === ai);
+  const ready = provider?.ready;
+  const other = madeHere(inWork, film?.id);
+  const busy = other && { film: other.filmId, name: films.find((f) => f.id === other.filmId)?.name ?? "another film", percent: other.percent };
+  const made = latest?.board.engine;
+  const estimate =
+    status?.engine && ai && ai !== "demo" && ready && !working
+      ? sendEstimate(
+          ai,
+          status,
+          draft.style,
+          draft.attachments,
+          made ? { drawn: made.video.shots.some((s) => s.type === "custom"), shots: made.video.shots.length } : null,
+          draft.text,
+        )
+      : undefined;
 
   useEffect(() => {
     const { start, setDraft, refreshStudio } = useStudio.getState();
@@ -108,8 +133,10 @@ export function Dashboard() {
       onStop={studio.stop}
       following={versions > 0}
       hint={!film}
-      ai={chosenAi(draft.ai, status)}
+      estimate={estimate}
+      ai={ai}
       providers={status?.providers}
+      busy={busy}
       onAi={(ai) => {
         studio.setDraft({ ai });
         usePreferences.getState().set({ ai });
@@ -171,7 +198,13 @@ export function Dashboard() {
                 <Layout className="icon" aria-hidden />
               </IconButton>
             </span>
-            {film && <h1 className="min-w-0 px-1 py-1 text-lg leading-snug tracking-[-0.02em]">{film.name}</h1>}
+            {project && (
+              <PixelButton onClick={() => setAbout(project.id)} title="Notes and pictures of this project" className="flex min-h-10 max-w-[40%] flex-none items-center gap-2 px-2 text-ink-2">
+                <Folder className="icon" aria-hidden />
+                <span className="min-w-0 truncate">{project.name}</span>
+              </PixelButton>
+            )}
+            {film && <h1 className="line-clamp-2 min-w-0 px-1 py-1 text-lg leading-snug tracking-[-0.02em] [overflow-wrap:anywhere]">{film.name}</h1>}
             {versions > 0 && !panelOpen && (
               <span className="ml-auto">
                 <Button variant="secondary" size="m" onClick={() => studio.setPanel({ open: true })}>
@@ -209,6 +242,7 @@ export function Dashboard() {
               <div className="m-auto w-full max-w-[760px] px-4 pt-2 pb-[6vh]">
                 <WatchingSticker width={184} tilt={-4} className="-ml-6" />
                 <h1 className="mt-1 mb-6 text-[clamp(34px,4.6vw,56px)] tracking-[-0.045em]">What are we launching?</h1>
+                <ProjectPicker />
                 {composer}
               </div>
             </div>
@@ -225,6 +259,7 @@ export function Dashboard() {
       </div>
       <StatusBar />
       <Settings open={settings} onClose={() => setSettings(false)} />
+      <ProjectDialog id={about} onClose={() => setAbout(null)} />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState, type Ref } from "react";
 import { findLinks } from "@/api/mock/words";
 import type { AiId, AiProvider } from "@/api/studioTypes";
@@ -12,7 +13,7 @@ import { Keycap } from "@/ui/Keycap";
 import { Popover } from "@/ui/Popover";
 import { Segmented } from "@/ui/Segmented";
 import { TracingLine } from "@/ui/TracingLine";
-import { AiPicker } from "./AiPicker";
+import { AiPicker, type LocalFilm } from "./AiPicker";
 import { Attachments } from "./Attachments";
 import type { DraftAttachment } from "./store";
 import { StylePicker } from "./StylePicker";
@@ -50,6 +51,10 @@ interface ComposerProps {
   ai?: AiId | "";
   providers?: AiProvider[];
   onAi?: (ai: AiId) => void;
+  /** Another film that the AI on this computer is making now. */
+  busy?: LocalFilm;
+  /** How long the next step usually takes, in words. */
+  estimate?: string;
 }
 
 const ITEM = "flex min-h-11 w-full items-center gap-3 px-3 text-left font-medium";
@@ -172,9 +177,14 @@ export function Composer({
   ai = "",
   providers = [],
   onAi,
+  busy,
+  estimate,
 }: ComposerProps) {
   const reading = attachments.some((a) => a.state === "reading");
-  const ready = Boolean(text.trim()) || attachments.some((a) => a.state === "ready");
+  const planner = providers.find((p) => p.id === ai);
+  // An AI on this computer makes one film at a time; every other AI can be asked meanwhile.
+  const blocked = !working && planner?.local ? busy : undefined;
+  const ready = !blocked && (Boolean(text.trim()) || attachments.some((a) => a.state === "ready"));
 
   return (
     <div>
@@ -216,7 +226,7 @@ export function Composer({
             <AddMenu onFiles={onFiles} onLink={onLink} />
             <StylePicker value={style} onChange={onStyle} />
             <Segmented label="Format" options={FORMATS} value={format} onChange={onFormat} />
-            {onAi && <AiPicker value={ai} providers={providers} onChange={onAi} />}
+            {onAi && <AiPicker value={ai} providers={providers} busy={busy} onChange={onAi} />}
           </div>
           <div className="ml-auto">
             {working ? (
@@ -232,7 +242,15 @@ export function Composer({
         </div>
       </div>
       <div className="mt-2 flex min-h-6 flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[15px] text-ink-2">
-        {notice ? (
+        {blocked ? (
+          <p role="status">
+            <span className="font-medium text-ink">{planner!.name}</span> is making{" "}
+            <Link href={`/films/${blocked.film}`} className="font-medium text-ink underline">
+              {blocked.name}
+            </Link>
+            , {blocked.percent}% done. It makes one film at a time, so wait for it, or pick an AI plan for this one.
+          </p>
+        ) : notice ? (
           <p role="alert" className="text-bad">
             {notice}
           </p>
@@ -248,6 +266,7 @@ export function Composer({
             </p>
           )
         )}
+        {!notice && !blocked && estimate && <p className="ml-auto">{estimate}</p>}
       </div>
     </div>
   );

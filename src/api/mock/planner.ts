@@ -1,4 +1,4 @@
-import { HOUSE_STYLES, STYLE_BY_ID, styleName, type Format, type StyleId } from "@/presets/styles";
+import { HOUSE_STYLES, STYLES, styleName, type Format, type StyleId } from "@/presets/styles";
 import { filmSeconds } from "@/film/timing";
 import type { Shot, Storyboard } from "@/film/types";
 import { newId, type SiteFacts } from "../types";
@@ -174,7 +174,7 @@ export function planFilm(input: PlanInput): Plan {
     styleLine = `your own style: ${result.say}`;
   } else {
     const extraNotes = [...input.likes, ...direction].filter(Boolean).map((note) => `- You said: ${note}`);
-    board.notes = [STYLE_BY_ID[style].direction, ...extraNotes].join("\n");
+    board.notes = [STYLES.find((s) => s.id === style)?.direction, ...extraNotes].filter(Boolean).join("\n");
   }
   fitLength(board, target);
 

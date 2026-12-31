@@ -7,8 +7,9 @@ import type { Frame } from "@/film/types";
 import { Button, IconButton } from "@/ui/Button";
 import { Pause, Play } from "@/ui/icons";
 import { Segmented } from "@/ui/Segmented";
+import { renderEstimate } from "./estimates";
 import { Downloads } from "./Thread";
-import { fileKey, useStudio } from "./store";
+import { fileKey, framesOf, useStudio } from "./store";
 
 /**
  * An engine film in the preview tab. Before rendering it plays the engine's
@@ -18,6 +19,8 @@ export function EnginePreview({ version, files }: { version: Version; files: Fil
   const urls = useStudio((s) => s.files);
   const work = useStudio((s) => s.work);
   const syncing = useStudio((s) => s.syncing);
+  const studio = useStudio((s) => s.studio);
+  const formats = useStudio((s) => framesOf(s.film?.format ?? "16:9").length);
   const { render } = useStudio.getState();
   const board = version.board;
   const ready = files.filter((f) => urls[fileKey(version.id, f.frame)]);
@@ -113,6 +116,7 @@ export function EnginePreview({ version, files }: { version: Version; files: Fil
           <Button variant="quiet" size="m" disabled={Boolean(work) || syncing} onClick={() => render(true)}>
             Quick draft
           </Button>
+          <p className="w-full text-base text-ink-2">{renderEstimate(studio, filmSeconds(board), formats)}</p>
         </div>
       )}
     </div>

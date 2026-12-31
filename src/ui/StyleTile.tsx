@@ -69,7 +69,7 @@ export function StyleTile({ name, art, selected, onSelect, size = "l", bar = fal
       tabIndex={selected ? 0 : -1}
       onClick={onSelect}
       className={`pixel-btn press flex min-w-0 flex-col items-center gap-2 text-center ${
-        size === "l" ? "px-2 pt-5 pb-3" : "p-2"
+        size === "l" ? "px-2 pt-5 pb-3" : "px-1 py-2"
       }`}
     >
       <SquareFill />
@@ -87,7 +87,7 @@ export function StyleTile({ name, art, selected, onSelect, size = "l", bar = fal
           {art_}
         </span>
       </span>
-      <span className={`leading-tight font-medium ${size === "l" ? "text-base sm:text-[17px]" : "text-base"}`}>{name}</span>
+      <span className={`max-w-full leading-tight font-medium wrap-normal hyphens-auto ${size === "l" ? "text-base sm:text-[17px]" : "text-base"}`}>{name}</span>
     </button>
   );
 }

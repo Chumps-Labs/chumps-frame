@@ -1,4 +1,4 @@
-import type { StyleId } from "@/presets/styles";
+import { houseStyleFor, type HouseStyleId, type StyleId } from "@/presets/styles";
 import { shotSeconds, filmSeconds } from "./timing";
 import type { Storyboard } from "./types";
 
@@ -25,7 +25,7 @@ interface Band {
   hit: Hit;
 }
 
-const BANDS: Record<Exclude<StyleId, "custom">, Band> = {
+const BANDS: Record<HouseStyleId, Band> = {
   draw: { root: 196, lead: "triangle", bass: "triangle", ring: 0.24, kick: 0.35, hat: 0.1, everyBeat: false, hit: "scratch" },
   sew: { root: 174.6, lead: "sine", bass: "sine", ring: 0.42, kick: 0.32, hat: 0.05, everyBeat: false, hit: "tick" },
   print: { root: 146.8, lead: "square", bass: "sawtooth", ring: 0.13, kick: 0.85, hat: 0.18, everyBeat: true, hit: "thunk" },
@@ -35,7 +35,7 @@ const BANDS: Record<Exclude<StyleId, "custom">, Band> = {
 };
 
 function bandFor(board: Storyboard, style: StyleId): Band {
-  if (style !== "custom") return BANDS[style];
+  if (style !== "custom") return BANDS[houseStyleFor(style)];
   const movement = board.look?.movement ?? "snappy";
   return movement === "soft" ? BANDS.sew : movement === "stepped" ? BANDS.build : { ...BANDS.print, lead: "triangle", kick: 0.65 };
 }

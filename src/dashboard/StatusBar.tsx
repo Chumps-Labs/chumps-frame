@@ -1,5 +1,6 @@
 "use client";
 
+import { about } from "@/api/progress";
 import { Keycap } from "@/ui/Keycap";
 import { DEMO_AI } from "./AiPicker";
 import { chosenAi, useStudio } from "./store";
@@ -20,7 +21,12 @@ export function StatusBar() {
     <footer className="pixel flex h-7 flex-none items-center gap-5 overflow-hidden border-t border-line bg-ground px-4 text-[16px] leading-none whitespace-nowrap">
       <span>{!studio ? "Checking" : studio.engine ? "Engine on" : "Engine off"}</span>
       <span aria-live="polite" className="min-w-0 truncate">
-        {work ? `${work.label}${work.percent === null ? "" : ` ${work.percent}%`}` : unsaved ? "Not saved yet" : "Ready"}
+        {work
+          ? // The numbers come first, so a narrow window cuts the words, not them.
+            [work.percent === null ? "" : `${work.percent}%`, work.left ? `${about(work.left)} left` : "", work.label].filter(Boolean).join(" · ")
+          : unsaved
+            ? "Not saved yet"
+            : "Ready"}
       </span>
       <span className="hidden sm:inline">{FORMAT[format]}</span>
       <span className="hidden md:inline">{planner ? `${planner.name}${planner.ready ? "" : " not ready"}` : "No AI chosen"}</span>

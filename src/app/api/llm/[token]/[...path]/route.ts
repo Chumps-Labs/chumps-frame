@@ -1,10 +1,10 @@
-import { complete, endpoint, modelName, type Msg } from "@/server/studio/ai";
-import { localOnly } from "@/server/studio/local";
-import { sessionOf, type Session } from "@/server/studio/sessions";
+import { askService, complete, countStream, effortOf, modelName, type Msg } from "@/server/studio/ai";
+import { localOnly, QWEN } from "@/server/studio/local";
+import { sessionOf, startAsking, type Asking, type Session } from "@/server/studio/sessions";
 
 /**
  * The model bridge. The engine asks models in the OpenAI style; this answers it
- * with whichever AI the person chose, including their Claude or ChatGPT plan.
+ * with whichever AI the person chose: the local server, a plan, or a service they gave a key for.
  */
 
 export const runtime = "nodejs";
@@ -26,8 +26,8 @@ export async function GET(request: Request, context: Context) {
   if (refused) return refused;
   if (path !== "v1/models") return Response.json({ error: "Not found" }, { status: 404 });
   // The local server knows whether it can see pictures; the others are taken to.
-  if (session.ai === "qwen") return forward(await fetch(`${(await endpoint("qwen")).url}/models`, { signal: session.signal }), session);
-  return Response.json({ data: [{ id: await modelName(session.ai) }], models: [{ capabilities: ["multimodal"] }] });
+  if (session.ai === "qwen") return forward(await fetch(`${QWEN}/models`, { signal: session.signal }), session);
+  return Response.json({ data: [{ id: await modelName(session.ai, session.made) }], models: [{ capabilities: ["multimodal"] }] });
 }
 
 interface Body {
@@ -44,39 +44,50 @@ export async function POST(request: Request, context: Context) {
   if (path !== "v1/chat/completions") return Response.json({ error: "Not found" }, { status: 404 });
   const body = (await request.json()) as Body;
 
-  if (session.ai === "qwen" || session.ai === "api") {
-    const { url, key } = await endpoint(session.ai);
-    const sent: Record<string, unknown> = { ...body, model: await modelName(session.ai) };
-    if (session.ai === "qwen") sent.reasoning_effort ??= "low";
-    else {
-      // Hosted services reject fields they do not know.
-      delete sent.response_format;
-      delete sent.reasoning_effort;
-      delete sent.temperature;
-    }
-    const answer = await fetch(`${url}/chat/completions`, {
-      method: "POST",
-      headers: { "content-type": "application/json", ...(key && { authorization: `Bearer ${key}` }) },
-      body: JSON.stringify(sent),
-      signal: session.signal,
-    });
-    return forward(answer, session);
+  if (session.ai === "qwen") {
+    const effort = await effortOf("qwen", session.made);
+    const sent: Record<string, unknown> = { ...body, model: await modelName("qwen", session.made) };
+    // A step that asked for no thinking keeps to that; otherwise the person's choice counts.
+    if (effort && sent.reasoning_effort !== "off") sent.reasoning_effort = effort;
+    sent.reasoning_effort ??= "low";
+    const asking = startAsking(session);
+    return forward(await askService(QWEN, undefined, sent, session.signal), session, asking);
   }
 
+  // The others reject fields they do not know, so the shape of the answer is asked for in words.
   const messages = [...body.messages];
   const schema = body.response_format?.schema;
   if (schema) messages.push({ role: "user", content: `Answer with one JSON object that validates against this JSON Schema:\n${JSON.stringify(schema)}` });
-  return streamed(session, () => complete(session.ai, messages, { signal: session.signal }));
+  // The engine says which of its questions need no thinking, or less of it than the film as a whole.
+  const need = ({ off: "least", low: "less" } as const)[body.reasoning_effort ?? ""];
+  return streamed(session, () => complete(session.ai, messages, { signal: session.signal, watch: session, need }));
 }
 
-/** Passes a server's answer straight back, and keeps its complaint if it had one. */
-async function forward(answer: Response, session: Session) {
+/** Passes a server's answer straight back, counting its words, and keeps its complaint if it had one. */
+async function forward(answer: Response, session: Session, asking?: Asking) {
+  const done = () => {
+    if (session.asking === asking) session.asking = undefined;
+  };
   if (!answer.ok) {
     const text = await answer.text();
     session.failure = `The model answered ${answer.status}: ${text.slice(0, 300)}`;
+    done();
     return new Response(text, { status: answer.status });
   }
-  return new Response(answer.body, { headers: { "content-type": answer.headers.get("content-type") ?? "application/json" } });
+  let body: ReadableStream<Uint8Array> | null = answer.body;
+  if (body && asking) {
+    const count = countStream(asking);
+    body = body.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          count.push(chunk);
+          controller.enqueue(chunk);
+        },
+        flush: done,
+      }),
+    );
+  }
+  return new Response(body, { headers: { "content-type": answer.headers.get("content-type") ?? "application/json" } });
 }
 
 /**

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef } from "react";
-import type { FileInfo, Message, Version } from "@/api/types";
+import type { FileInfo, Message, Step, Version } from "@/api/types";
 import { useFilmAssets } from "@/film/assets";
 import { Still } from "@/film/Still";
 import { filmSeconds } from "@/film/timing";
@@ -10,9 +10,11 @@ import { SquareFill } from "@/ui/SquareFill";
 import { Card } from "@/ui/Card";
 import { humanDate } from "@/ui/dates";
 import { Download, WarningDiamond } from "@/ui/icons";
+import { renderEstimate } from "./estimates";
 import { LabMessage, ProgressLines, YourMessage } from "./messages";
+import { RunProgress } from "./RunProgress";
 import { ShotList } from "./ShotList";
-import { fileKey, useStudio } from "./store";
+import { fileKey, framesOf, useStudio } from "./store";
 
 /** Pictures by id, for the film engine. */
 export function usePictures(): Record<string, string> {
@@ -95,9 +97,12 @@ function StoryboardBlock({ version, current }: { version: Version; current: bool
               Render the film
             </Button>
             {version.board.engine && (
-              <Button variant="quiet" size="m" onClick={() => render(true)} disabled={Boolean(work)}>
-                Quick draft
-              </Button>
+              <>
+                <Button variant="quiet" size="m" onClick={() => render(true)} disabled={Boolean(work)}>
+                  Quick draft
+                </Button>
+                <RenderTime version={version} />
+              </>
             )}
           </>
         )}
@@ -135,6 +140,19 @@ function FilmBlock({ version, files }: { version: Version; files: FileInfo[] }) 
   );
 }
 
+/** A finished run as a short list; a running one with its bar and time left. */
+function Progress({ id, steps }: { id: string; steps: Step[] }) {
+  const live = useStudio((s) => (s.live?.messageId === id ? s.live : null));
+  return live ? <RunProgress live={live} /> : <ProgressLines steps={steps} />;
+}
+
+/** How long the render will take, under its buttons. */
+function RenderTime({ version }: { version: Version }) {
+  const studio = useStudio((s) => s.studio);
+  const format = useStudio((s) => s.film?.format ?? "16:9");
+  return <p className="w-full text-base text-ink-2">{renderEstimate(studio, filmSeconds(version.board), framesOf(format).length)}</p>;
+}
+
 function Body({ message, last, currentBoard }: { message: Message; last: boolean; currentBoard: boolean }) {
   const { body } = message;
   const versions = useStudio((s) => s.versions);
@@ -154,7 +172,7 @@ function Body({ message, last, currentBoard }: { message: Message; last: boolean
     case "progress":
       return (
         <LabMessage working={last && working}>
-          <ProgressLines steps={body.steps} />
+          <Progress id={message.id} steps={body.steps} />
         </LabMessage>
       );
     case "storyboard": {

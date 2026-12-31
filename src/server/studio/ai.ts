@@ -2,52 +2,144 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AiProvider, AiSettings, EngineAi } from "@/api/studioTypes";
-import { claudeBin, codexBin, envFor, run } from "./cli";
-import { DATA, QWEN, readJson, writeJson } from "./local";
+import { AI_SHORT } from "@/api/progress";
+import { plainUrl, serviceAt, SERVICES } from "@/api/services";
+import { EFFORTS, isKeyAi, KEY_AIS, type AiChoice, type AiModel, type AiProvider, type AiSettings, type Effort, type EngineAi, type KeyAi, type KeyChange, type ModelChoice } from "@/api/studioTypes";
+import { askAnthropic } from "./anthropic";
+import { agyBin, claudeBin, codexBin, envFor, opencodeBin, run } from "./cli";
+import { politely } from "./limits";
+import { DATA, QWEN, readJson, STUDIO, writeJson } from "./local";
+import { dataUrl, flatten, picturesIn, type Msg } from "./messages";
+import { antigravityModels, apiModels, chatgptModels, CLAUDE_MODELS, forgetModels, keyProblem, openCodeModels } from "./models";
+import { askOpencode } from "./opencode";
+import { startAsking, type Asking, type Session } from "./sessions";
+
+export type { Msg } from "./messages";
 
 /**
- * Who can plan a film here: the local Qwen model, the person's Claude or ChatGPT
- * plan (through the command-line tool they are signed in to), or any
- * OpenAI-compatible API they give a key for.
+ * Who can plan a film here: the local Qwen model, a plan the person is signed in to
+ * (Claude, ChatGPT, Antigravity or OpenCode, through its command-line tool), or any
+ * service they give a key for.
  */
-
-export type Part = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
-export interface Msg {
-  role: "system" | "user" | "assistant";
-  content: string | Part[];
-}
 
 /* ---------------------------------------------------------------- settings */
 
 interface Stored {
-  api?: { url: string; model: string; key: string };
+  keys?: Partial<Record<KeyAi, string>>;
+  /** The address of "any other service". */
+  url?: string;
+  /** From before each service had a place of its own. */
+  api?: { url: string; model?: string; key: string };
+  /** From before every AI had a choice of model. */
   claudeModel?: "sonnet" | "opus";
+  choices?: Partial<Record<EngineAi, { model: string; effort: Effort | "" }>>;
 }
 
 const SETTINGS = join(DATA, "ai.json");
-const settings = async () => (await readJson<Stored>(SETTINGS)) ?? {};
+/** When something was last changed here. */
+let saved = 0;
+
+/** A key saved when there was one place for all of them moves to its own service. */
+async function settings(): Promise<Stored> {
+  const { api, ...s } = (await readJson<Stored>(SETTINGS)) ?? {};
+  if (!api) return s;
+  const ai = serviceAt(api.url);
+  const { api: old, ...choices } = s.choices ?? {};
+  const choice = old ?? (api.model ? { model: api.model, effort: "" as const } : undefined);
+  return { ...s, keys: { ...(api.key && { [ai]: api.key }), ...s.keys }, ...(ai === "api" && { url: api.url }), choices: { ...choices, ...(choice && { [ai]: choice }) } };
+}
+
+const addressOf = (ai: KeyAi, s: Stored) => (ai === "api" ? (s.url ?? "") : SERVICES[ai].url);
+const isHere = (url: string) => /^https?:\/\/(?:localhost|127\.|\[::1\])/i.test(url);
 
 export async function readSettings(): Promise<AiSettings> {
   const s = await settings();
-  return {
-    api: { url: s.api?.url ?? "", model: s.api?.model ?? "", hasKey: Boolean(s.api?.key) },
-    claudeModel: s.claudeModel ?? "sonnet",
-  };
+  return { keys: Object.fromEntries(KEY_AIS.map((ai) => [ai, Boolean(s.keys?.[ai])])) as AiSettings["keys"], url: s.url ?? "" };
 }
 
-export async function saveSettings(next: { api?: { url: string; model: string; key?: string }; claudeModel?: "sonnet" | "opus" }) {
+/** Saves a key or a choice of model. A key is shown to its service first; what is wrong with it comes back in words. */
+export async function saveSettings(next: { key?: KeyChange; choice?: AiChoice }): Promise<string> {
   const s = await settings();
-  if (next.claudeModel) s.claudeModel = next.claudeModel;
-  if (next.api) {
-    const { url, model, key } = next.api;
-    // An empty key field keeps the key already saved for the same address.
-    s.api = url.trim()
-      ? { url: url.trim().replace(/\/$/, ""), model: model.trim(), key: key?.trim() || (s.api?.url === url.trim() ? s.api.key : "") }
-      : undefined;
+  if (next.key) {
+    const { ai, remove } = next.key;
+    const url = ai === "api" ? plainUrl(next.key.url ?? s.url ?? "") : SERVICES[ai].url;
+    const same = url === addressOf(ai, s);
+    const key = remove ? "" : next.key.key?.trim() || (same ? (s.keys?.[ai] ?? "") : "");
+    if (!remove && url) {
+      const problem = await keyProblem(url, key);
+      if (problem) return problem;
+    }
+    s.keys = { ...s.keys, [ai]: key || undefined };
+    if (ai === "api") s.url = remove ? undefined : url || undefined;
+    // Another address has other models.
+    if (remove || !same) s.choices = { ...s.choices, [ai]: undefined };
   }
+  if (next.choice) s.choices = { ...s.choices, [next.choice.ai]: { model: next.choice.model.trim(), effort: next.choice.effort } };
   await writeJson(SETTINGS, s);
+  saved = Date.now();
   cache = null;
+  looking = null;
+  return "";
+}
+
+/** What to ask with before the person has picked. Where most models are billed or tiny, nothing is taken for granted. */
+function first(ai: EngineAi, models: AiModel[]): string {
+  if (ai === "openrouter" || ai === "api") return "";
+  if (ai === "opencode") return models[0]?.id.startsWith("opencode-go/") ? models[0].id : "";
+  const best =
+    ai === "anthropic"
+      ? models.find((m) => /opus/.test(m.id))
+      : ai === "openai"
+        ? (models.find((m) => /^gpt-\d+(?:\.\d+)?$/.test(m.id)) ?? models.find((m) => m.id.startsWith("gpt-")))
+        : ai === "google"
+          ? models.filter((m) => /^gemini-\d/.test(m.id) && !/flash|lite|nano|preview|exp/.test(m.id)).sort((a, b) => b.id.localeCompare(a.id, "en", { numeric: true }))[0]
+          : undefined;
+  return (best ?? models[0])?.id ?? "";
+}
+
+/** The model and effort to ask with: what a film was begun with, what was last picked on this computer if it is still offered, or else what suits this work. */
+async function chosen(ai: EngineAi, models: AiModel[], own?: ModelChoice): Promise<{ model: string; effort: Effort | ""; efforts: Effort[]; local: boolean; picked: boolean }> {
+  const s = await settings();
+  const picked = s.choices?.[ai];
+  // A service with hundreds of models takes a name it does not list, too.
+  const known = (id?: string) => id && (!models.length || isKeyAi(ai) || models.some((m) => m.id === id));
+  const theirs = own?.model && (ai !== "qwen" || known(own.model)) ? own.model : [picked?.model, ai === "claude" ? s.claudeModel : undefined].find(known);
+  const model = theirs ?? first(ai, models);
+  const efforts = models.find((m) => m.id === model)?.efforts ?? [];
+  const free = ai === "qwen" || ai === "opencode" || isKeyAi(ai);
+  const wanted = own ? own.effort : picked?.effort;
+  const effort = wanted && (efforts.includes(wanted) || !efforts.length) ? wanted : free || !efforts.length ? "" : efforts.includes("medium") ? "medium" : efforts[0];
+  const local = ai === "qwen" || Boolean(models.find((m) => m.id === model)?.local) || (ai === "api" && isHere(s.url ?? ""));
+  return { model, effort, efforts, local, picked: Boolean(theirs) };
+}
+const modelsOf = async (ai: EngineAi): Promise<AiModel[]> => {
+  if (ai === "chatgpt") return chatgptModels();
+  if (ai === "claude") return CLAUDE_MODELS;
+  if (ai === "antigravity") return antigravityModels();
+  if (ai === "opencode") return openCodeModels();
+  if (ai === "claude-custom") return customModels();
+  if (ai === "qwen") return qwenModels();
+  const s = await settings();
+  const url = addressOf(ai, s);
+  return url && (s.keys?.[ai] || ai === "api") ? apiModels(url, s.keys?.[ai]) : [];
+};
+const choiceOf = async (ai: EngineAi, own?: ModelChoice) => chosen(ai, await modelsOf(ai), own);
+
+/** Whether an AI, with the model picked for it, runs on this computer: there is room for one film at a time then. */
+export const runsHere = async (ai: EngineAi, own?: ModelChoice): Promise<boolean> => ai === "qwen" || (await choiceOf(ai, own)).local;
+
+const NOT_OFFERED = "does not offer";
+const notOffered = (who: string, model: string, left: AiModel[]) =>
+  `${who} ${NOT_OFFERED} ${model} at the moment${left.length ? `; it offers ${left.slice(0, 8).map((m) => m.name).join(", ")}` : ""}. Pick another model in the menu beside Send, then send “continue”.`;
+/** Trouble that only the person can end: asking again, or going on without the answer, would not help. */
+export const needsThem = (message: string) => message.includes("reached its limit") || message.includes(NOT_OFFERED);
+
+/** What a film is made with, settled as it begins. A model picked later, for another film, does not reach it, and nobody's pick is swapped for them. */
+export async function settle(ai: EngineAi, own?: ModelChoice): Promise<ModelChoice & { picked: boolean }> {
+  const models = await modelsOf(ai);
+  if (own?.model && models.length && ai !== "qwen" && !isKeyAi(ai) && !models.some((m) => m.id === own.model)) throw new Error(notOffered(`${AI_SHORT[ai].charAt(0).toUpperCase()}${AI_SHORT[ai].slice(1)}`, own.model, models));
+  const { model, effort, picked } = await chosen(ai, models, own);
+  return { model, effort, picked };
 }
 
 /* ---------------------------------------------------------------- who is ready */
@@ -65,7 +157,15 @@ export async function qwenModel(): Promise<string | null> {
 
 const QWEN_START = process.env.CHUMPS_QWEN_START || "D:/llama/qwen4/scripts/start.ps1";
 
-async function qwen(): Promise<AiProvider> {
+/** The local server serves one model. Left alone, each step of the work thinks as much as it needs. */
+const qwenModels = async (): Promise<AiModel[]> => {
+  const id = await qwenModel();
+  return id ? [{ id, name: id, efforts: ["low", "medium", "high"] }] : [];
+};
+
+type Found = Omit<AiProvider, "models" | "model" | "effort" | "local">;
+
+async function qwen(): Promise<Found> {
   const model = await qwenModel();
   return {
     id: "qwen",
@@ -79,7 +179,7 @@ async function qwen(): Promise<AiProvider> {
   };
 }
 
-async function claude(): Promise<AiProvider> {
+async function claude(): Promise<Found> {
   const base = { id: "claude" as const, name: "Claude plan" };
   const bin = claudeBin();
   if (!bin) return { ...base, ready: false, note: "Install Claude Code, then run: claude auth login" };
@@ -96,7 +196,24 @@ async function claude(): Promise<AiProvider> {
 }
 
 /** Some people point Claude Code at another company. That is offered too, plainly named. */
-async function claudeCustom(): Promise<AiProvider | null> {
+/** The models a person's own Claude Code settings name for another company. */
+async function customModels(): Promise<AiModel[]> {
+  const file = await readJson<{ env?: Record<string, string> }>(join(homedir(), ".claude", "settings.json")).catch(() => null);
+  const named = (["SONNET", "OPUS", "HAIKU"] as const).flatMap((kind) => {
+    const id = file?.env?.[`ANTHROPIC_DEFAULT_${kind}_MODEL`];
+    return id ? [{ id: kind.toLowerCase(), name: id, efforts: [...EFFORTS] }] : [];
+  });
+  return named.length ? named : [{ id: "", name: file?.env?.ANTHROPIC_MODEL ?? "The one in your settings", efforts: [...EFFORTS] }];
+}
+
+/** Google Antigravity, through its command line. */
+async function antigravity(): Promise<Found | null> {
+  if (!agyBin()) return null;
+  const models = await antigravityModels();
+  return { id: "antigravity", name: "Antigravity plan", ready: models.length > 0, note: models.length ? "Signed in. Uses your Antigravity plan." : "Not signed in. Run once in a terminal: agy login" };
+}
+
+async function claudeCustom(): Promise<Found | null> {
   if (!claudeBin()) return null;
   const file = await readJson<{ env?: Record<string, string> }>(join(homedir(), ".claude", "settings.json")).catch(() => null);
   const base = file?.env?.ANTHROPIC_BASE_URL;
@@ -117,14 +234,14 @@ async function claudeCustom(): Promise<AiProvider | null> {
   };
 }
 
-async function chatgpt(): Promise<AiProvider> {
+async function chatgpt(): Promise<Found> {
   const base = { id: "chatgpt" as const, name: "ChatGPT plan" };
   const bin = codexBin();
   if (!bin) return { ...base, ready: false, note: "Install Codex, then run: codex login" };
   try {
     const ran = await run(bin, ["login", "status"], { env: envFor("codex"), timeoutMs: 20_000 });
     const said = `${ran.stdout} ${ran.stderr}`;
-    if (ran.code !== 0 || !/logged in/i.test(said)) return { ...base, ready: false, note: "Not signed in. Run once: codex login" };
+    if (ran.code !== 0 || !/logged in/i.test(said) || /not logged in/i.test(said)) return { ...base, ready: false, note: "Not signed in. Run once: codex login" };
     return /api key/i.test(said)
       ? { ...base, ready: true, note: "Codex is signed in with an API key, so each film is billed." }
       : { ...base, ready: true, note: "Signed in. Uses your ChatGPT plan through Codex." };
@@ -133,67 +250,86 @@ async function chatgpt(): Promise<AiProvider> {
   }
 }
 
-async function api(): Promise<AiProvider> {
+/** OpenCode, with its own plans and every service signed in to there. */
+async function opencode(): Promise<Found> {
+  const base = { id: "opencode" as const, name: "OpenCode plan" };
+  if (!opencodeBin()) return { ...base, ready: false, note: "Install OpenCode from opencode.ai, then run: opencode auth login" };
+  const models = await openCodeModels();
+  if (!models.length) return { ...base, ready: false, note: "Not signed in. Run once in a terminal: opencode auth login" };
+  const { model } = await chosen("opencode", models);
+  const picked = models.find((m) => m.id === model);
+  return { ...base, ready: Boolean(model), note: picked ? (picked.note ?? "Signed in.") : `Signed in. Pick one of its ${models.length} models.` };
+}
+
+/** One service asked with the person's own key. */
+async function byKey(ai: KeyAi): Promise<Found> {
   const s = await settings();
-  const ready = Boolean(s.api?.url && s.api.model);
-  let host = s.api?.url ?? "";
-  try {
-    host = new URL(host).host;
-  } catch {}
-  return {
-    id: "api",
-    name: "Your own API key",
-    ready,
-    note: ready ? `${s.api!.model} at ${host}. Billed by that service.` : "Add an address, model and key in Settings.",
-  };
+  const url = addressOf(ai, s);
+  const name = ai === "api" ? "Any other service" : SERVICES[ai].name;
+  const has = ai === "api" ? Boolean(url) : Boolean(s.keys?.[ai]);
+  if (!has) return { id: ai, name, ready: false, note: ai === "api" ? "Groq, DeepSeek, xAI, Mistral, or a server of your own." : "Paste your API key to use it." };
+  const { model } = await choiceOf(ai);
+  let host = name;
+  if (ai === "api") {
+    try {
+      host = new URL(url).host;
+    } catch {}
+  }
+  return { id: ai, name, ready: Boolean(model), note: !model ? `${ai === "api" ? `${host} is saved` : "Your key is saved"}. Pick a model.` : isHere(url) ? `${host}, on this computer.` : `Your key is saved. ${host} bills you for what you use.` };
 }
 
 let cache: { at: number; list: AiProvider[] } | null = null;
+let looking: Promise<AiProvider[]> | null = null;
+const LAST = join(STUDIO, "providers.json");
 
-export async function providers(fresh = false): Promise<AiProvider[]> {
-  if (!fresh && cache && Date.now() - cache.at < 20_000) return cache.list;
-  const list = (await Promise.all([qwen(), claude(), chatgpt(), api(), claudeCustom()])).filter((p): p is AiProvider => p !== null);
-  cache = { at: Date.now(), list };
+/**
+ * Who can plan a film now. Asking every tool takes seconds, so a page gets the last known list at once and the new one with
+ * its next question; only a menu that was just opened, or a key that was just saved, waits for the answer itself.
+ */
+export async function providers(fresh = false): Promise<{ list: AiProvider[]; checking: boolean }> {
+  const known = cache?.list ?? (fresh ? null : await readJson<AiProvider[]>(LAST).catch(() => null));
+  const old = !cache || Date.now() - cache.at > 20_000;
+  if (!fresh && known && !old) return { list: known, checking: false };
+  const asked = (looking ??= look().finally(() => (looking = null)));
+  if (!fresh && known) {
+    asked.catch(() => {});
+    return { list: known, checking: true };
+  }
+  return { list: await asked, checking: false };
+}
+
+async function look(): Promise<AiProvider[]> {
+  const started = Date.now();
+  const found = (await Promise.all([qwen(), chatgpt(), claude(), antigravity(), opencode(), claudeCustom(), ...KEY_AIS.map(byKey)])).filter((p): p is Found => p !== null);
+  const list = await Promise.all(found.map(async (p): Promise<AiProvider> => { const models = await modelsOf(p.id); return { ...p, models, ...(await chosen(p.id, models)) }; }));
+  // A key or a model saved meanwhile is not in this answer.
+  cache = { at: saved > started ? 0 : Date.now(), list };
+  await writeJson(LAST, list).catch(() => {});
   return list;
 }
 
-/** The model name the engine is told. It only matters for the local server and the API. */
-export async function modelName(ai: EngineAi): Promise<string> {
-  if (ai === "qwen") return (await qwenModel()) ?? "qwen";
-  if (ai === "api") return (await settings()).api?.model ?? "model";
-  if (ai === "claude") return `claude-${(await settings()).claudeModel ?? "sonnet"}`;
-  return ai;
+/** How much a question needs of the thinking that the person picked: all of it if not said. "less" is for work that is one of many, "least" for a small question. */
+export type Need = "least" | "less";
+async function askingWith(ai: EngineAi, need?: Need, made?: ModelChoice) {
+  const { model, effort, efforts } = await choiceOf(ai, made);
+  const at = effort ? efforts.indexOf(effort) : -1;
+  if (!need || at < 0) return { model, effort };
+  const middle = efforts.indexOf("medium");
+  return { model, effort: efforts[need === "least" ? 0 : Math.max(0, middle < 0 ? at - 1 : Math.min(at - 1, middle))] };
 }
 
-/** Where a qwen or API request goes, and with which key. */
-export async function endpoint(ai: "qwen" | "api"): Promise<{ url: string; key?: string }> {
-  if (ai === "qwen") return { url: QWEN };
-  const s = await settings();
-  if (!s.api) throw new Error("No API address is saved. Add one in Settings.");
-  return { url: s.api.url, key: s.api.key || undefined };
+/** The model name the engine is told. It only matters for the local server. */
+export async function modelName(ai: EngineAi, made?: ModelChoice): Promise<string> {
+  return (await choiceOf(ai, made)).model || ai;
 }
+/** How hard a server that takes the setting should think, when the person said so. */
+export const effortOf = async (ai: EngineAi, made?: ModelChoice): Promise<Effort | ""> => (await choiceOf(ai, made)).effort;
 
 /* ---------------------------------------------------------------- asking */
 
-const textOf = (content: Msg["content"]) =>
-  typeof content === "string" ? content : content.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n");
-
-/** Command-line tools take one prompt, so a conversation is laid out as one. */
-function flatten(messages: Msg[]) {
-  const system = messages.filter((m) => m.role === "system").map((m) => textOf(m.content)).join("\n\n");
-  const images = messages.flatMap((m) => (Array.isArray(m.content) ? m.content.flatMap((p) => (p.type === "image_url" ? [p.image_url.url] : [])) : []));
-  const prompt = messages
-    .filter((m) => m.role !== "system")
-    .map((m) => (m.role === "assistant" ? `<your_previous_answer>\n${textOf(m.content)}\n</your_previous_answer>` : textOf(m.content)))
-    .join("\n\n");
-  return { system, prompt, images };
-}
-
-const dataUrl = (url: string) => url.match(/^data:(image\/[a-z+.-]+);base64,([A-Za-z0-9+/=]+)$/);
-
 const tail = (text: string) => text.trim().split("\n").slice(-4).join(" ").slice(0, 600);
 
-async function askClaude(messages: Msg[], custom: boolean, signal?: AbortSignal): Promise<string> {
+async function askClaude(messages: Msg[], custom: boolean, signal?: AbortSignal, need?: Need, made?: ModelChoice): Promise<string> {
   const bin = claudeBin();
   if (!bin) throw new Error("Claude Code is not installed.");
   const dir = await mkdtemp(join(tmpdir(), "chumps-claude-"));
@@ -202,7 +338,7 @@ async function askClaude(messages: Msg[], custom: boolean, signal?: AbortSignal)
     await writeFile(join(dir, "system.md"), system || "Answer exactly as asked.");
     const blocks = images.flatMap((url) => {
       const m = dataUrl(url);
-      return m ? [{ type: "image", source: { type: "base64", media_type: m[1], data: m[2] } }] : [];
+      return m ? [{ type: "image", source: { type: "base64", media_type: m.type, data: m.data } }] : [];
     });
     const input = `${JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "text", text: prompt }, ...blocks] } })}\n`;
     const args = [
@@ -218,7 +354,9 @@ async function askClaude(messages: Msg[], custom: boolean, signal?: AbortSignal)
       "--output-format", "stream-json",
       "--verbose",
     ];
-    if (!custom) args.push("--model", (await settings()).claudeModel ?? "sonnet", "--effort", "medium");
+    const { model, effort } = await askingWith(custom ? "claude-custom" : "claude", need, made);
+    if (model) args.push("--model", model);
+    if (effort) args.push("--effort", effort);
     const ran = await run(bin, args, { input, cwd: dir, env: envFor(custom ? "claude-custom" : "claude"), signal });
     const result = ran.stdout
       .split("\n")
@@ -238,27 +376,25 @@ async function askClaude(messages: Msg[], custom: boolean, signal?: AbortSignal)
   }
 }
 
-/** The service's own words from an error, or the last few lines. */
-const complaint = (output: string) => output.match(/"message"\s*:\s*"((?:[^"\\]|\\.)*)"/)?.[1]?.replace(/\\(.)/g, "$1") ?? tail(output);
+/** The service's own words from an error. Codex repeats the whole request before them, so only its error lines count. */
+function complaint(output: string): string {
+  const lines = output.split("\n").map((l) => l.trim()).filter((l) => /^(?:\d{4}-\S+\s+)?(?:ERROR|error|stream error|warning: .*(?:limit|denied))\b/i.test(l));
+  const said = [...new Set(lines.map((l) => l.match(/"message"\s*:\s*"((?:[^"\\]|\\.)*)"/)?.[1]?.replace(/\\(.)/g, "$1") ?? l.replace(/^.*?\bERROR:?\s*/i, "")))];
+  return said.slice(-2).join(" ").slice(0, 400) || tail(output).slice(0, 300);
+}
 
 // Codex is used only as a model: it gets no shell, browser, apps or other tools.
 const NO_TOOLS = ["shell_tool", "unified_exec", "browser_use", "browser_use_external", "browser_use_full_cdp_access", "computer_use", "apps", "plugins", "multi_agent", "image_generation", "in_app_browser"];
 
-async function askCodex(messages: Msg[], signal?: AbortSignal): Promise<string> {
+async function askCodex(messages: Msg[], signal?: AbortSignal, need?: Need, made?: Session["made"], again = true): Promise<string> {
   const bin = codexBin();
   if (!bin) throw new Error("Codex is not installed.");
   const dir = await mkdtemp(join(tmpdir(), "chumps-codex-"));
   try {
     const { system, prompt, images } = flatten(messages);
-    const files: string[] = [];
-    for (const [i, url] of images.entries()) {
-      const m = dataUrl(url);
-      if (!m) continue;
-      const file = join(dir, `image-${i + 1}.${m[1] === "image/png" ? "png" : "jpg"}`);
-      await writeFile(file, Buffer.from(m[2], "base64"));
-      files.push(file);
-    }
+    const files = await picturesIn(dir, images);
     const answer = join(dir, "answer.txt");
+    const { model, effort } = await askingWith("chatgpt", need, made);
     const args = [
       "exec",
       "--skip-git-repo-check",
@@ -268,10 +404,10 @@ async function askCodex(messages: Msg[], signal?: AbortSignal): Promise<string> 
       "--sandbox", "read-only",
       "--color", "never",
       ...NO_TOOLS.flatMap((feature) => ["--disable", feature]),
-      // Codex's own default model: a model named in your settings may belong to another provider.
-      "-c", 'model_reasoning_effort="medium"',
-      ...(process.env.CHUMPS_CODEX_MODEL ? ["-m", process.env.CHUMPS_CODEX_MODEL] : []),
-      ...files.flatMap((file) => ["-i", file]),
+      // Only what was picked here: a model named in your Codex settings may belong to another provider.
+      ...(effort ? ["-c", `model_reasoning_effort="${effort}"`] : []),
+      ...(process.env.CHUMPS_CODEX_MODEL || model ? ["-m", process.env.CHUMPS_CODEX_MODEL || model] : []),
+      ...files.flatMap((file) => ["-i", join(dir, file)]),
       "-C", dir,
       "-o", answer,
       "-",
@@ -279,51 +415,145 @@ async function askCodex(messages: Msg[], signal?: AbortSignal): Promise<string> 
     const input = `${system}\n\nAnswer in your reply. Do not run commands, search, or edit files.\n\n---\n\n${prompt}`;
     const ran = await run(bin, args, { input, cwd: dir, env: envFor("codex"), signal });
     const text = await readFile(answer, "utf8").catch(() => "");
-    if (ran.code !== 0 || !text.trim()) throw new Error(`ChatGPT (Codex): ${complaint(ran.stderr || ran.stdout) || `exit ${ran.code}`}`);
+    if (ran.code !== 0 || !text.trim()) {
+      const said = complaint(ran.stderr || ran.stdout);
+      // What a plan offers changes, for one when its allowance runs low; Codex has the new list after such an answer.
+      if (/not supported when using|model_not_found/i.test(ran.stderr)) {
+        const name = (await chatgptModels()).find((m) => m.id === model)?.name ?? model;
+        forgetModels("chatgpt");
+        cache = null;
+        const left = await chatgptModels();
+        // A model the app took by itself gives way to the next one on offer, for the rest of the film. One that a person picked is never swapped for them.
+        if (made && !made.picked && again && left.length && left[0].id !== model) {
+          Object.assign(made, await settle("chatgpt"));
+          return await askCodex(messages, signal, need, made, false);
+        }
+        throw new Error(notOffered("Your ChatGPT plan", name, left));
+      }
+      throw new Error(`ChatGPT (Codex): ${said || `exit ${ran.code}`}`);
+    }
     return text;
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 }
 
-/** A streamed OpenAI-style request, collected into one string. */
-async function askServer(url: string, key: string | undefined, body: Record<string, unknown>, signal?: AbortSignal): Promise<string> {
-  const answer = await fetch(`${url}/chat/completions`, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...(key && { authorization: `Bearer ${key}` }) },
-    body: JSON.stringify({ ...body, stream: true }),
-    signal,
-  });
-  if (!answer.ok || !answer.body) throw new Error(`The model answered ${answer.status}: ${(await answer.text()).slice(0, 300)}`);
-  let text = "";
+/** Antigravity is an agent too: it is asked in an empty folder of its own, may run nothing, and pictures are files beside it. */
+async function askAntigravity(messages: Msg[], signal?: AbortSignal, need?: Need, made?: ModelChoice): Promise<string> {
+  const bin = agyBin();
+  if (!bin) throw new Error("Antigravity's command line is not installed.");
+  const dir = await mkdtemp(join(tmpdir(), "chumps-agy-"));
+  try {
+    const { system, prompt, images } = flatten(messages);
+    const files = await picturesIn(dir, images);
+    const { model, effort } = await askingWith("antigravity", need, made);
+    const look = files.length ? `First look at ${files.join(" and ")} in this folder with view_file; use no other tool.` : "Use no tools.";
+    const text = `${system}\n\n${look} Give the whole answer in your reply. Do not write files, run commands or search.\n\n---\n\n${prompt}`;
+    const input = `${JSON.stringify({ event: "user", message: { role: "user", content: [{ type: "text", text }] } })}\n`;
+    const args = ["--model", effort ? `${model}-${effort}` : model, "--input-format", "stream-json", "--output-format", "stream-json", "--sandbox", "--disable-slash-commands", "--print="];
+    const ran = await run(bin, args, { input, cwd: dir, env: envFor("antigravity"), signal });
+    const result = ran.stdout
+      .split("\n")
+      .flatMap((line) => {
+        try {
+          return [JSON.parse(line) as { event?: string; result?: { status?: string; response?: string; error?: string } }];
+        } catch {
+          return [];
+        }
+      })
+      .findLast((e) => e.event === "result")?.result;
+    if (!result || result.status !== "SUCCESS" || !result.response?.trim()) throw new Error(`Antigravity: ${result?.error || complaint(ran.stderr || "it gave no answer")}`);
+    return result.response;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** Reads an OpenAI-style stream line by line, counting words as they come. */
+export function countStream(asking: Asking, answer: (content: string) => void = () => {}) {
   let rest = "";
   const decoder = new TextDecoder();
   const take = (line: string) => {
     const data = line.replace(/^data:\s*/, "").trim();
     if (!line.startsWith("data:") || !data || data === "[DONE]") return;
-    const choice = (JSON.parse(data) as { choices?: { delta?: { content?: string }; message?: { content?: string } }[] }).choices?.[0];
-    text += choice?.delta?.content ?? choice?.message?.content ?? "";
+    try {
+      const choice = (JSON.parse(data) as { choices?: { delta?: { content?: string; reasoning_content?: string }; message?: { content?: string } }[] }).choices?.[0];
+      const content = choice?.delta?.content ?? choice?.message?.content ?? "";
+      asking.thought += choice?.delta?.reasoning_content?.length ?? 0;
+      asking.wrote += content.length;
+      if (content) answer(content);
+    } catch {
+      // A line that is not JSON is passed over.
+    }
   };
-  for await (const chunk of answer.body as unknown as AsyncIterable<Uint8Array>) {
-    const lines = (rest + decoder.decode(chunk, { stream: true })).split("\n");
-    rest = lines.pop() ?? "";
-    lines.forEach(take);
+  return {
+    push(chunk: Uint8Array) {
+      const lines = (rest + decoder.decode(chunk, { stream: true })).split("\n");
+      rest = lines.pop() ?? "";
+      lines.forEach(take);
+    },
+    end: () => take(rest),
+  };
+}
+
+/** One request to an OpenAI-style service. They differ in the settings they take: one that objects is asked again without it. */
+export async function askService(url: string, key: string | undefined, body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> {
+  const post = (sent: Record<string, unknown>) =>
+    fetch(`${url}/chat/completions`, { method: "POST", headers: { "content-type": "application/json", ...(key && { authorization: `Bearer ${key}` }) }, body: JSON.stringify(sent), signal });
+  const sent = { ...body };
+  for (;;) {
+    const answer = await post(sent);
+    if (answer.status !== 400) return answer;
+    const said = await answer.text();
+    // Newer models take the length of an answer under another name.
+    if ("max_tokens" in sent && /max_completion_tokens/.test(said)) {
+      sent.max_completion_tokens = sent.max_tokens;
+      delete sent.max_tokens;
+    } else if ("reasoning_effort" in sent && /reasoning|effort|unrecogni[sz]ed|unknown|unsupported|extra/i.test(said)) delete sent.reasoning_effort;
+    else if ("temperature" in sent && /temperature/i.test(said)) delete sent.temperature;
+    else return new Response(said, { status: 400 });
   }
-  take(rest);
+}
+
+/** A streamed OpenAI-style request, collected into one string. */
+async function askServer(url: string, key: string | undefined, body: Record<string, unknown>, signal?: AbortSignal, asking: Asking = { since: 0, thought: 0, wrote: 0 }): Promise<string> {
+  const answer = await askService(url, key, { ...body, stream: true }, signal);
+  if (!answer.ok || !answer.body) throw new Error(`The model answered ${answer.status}: ${(await answer.text()).slice(0, 300)}`);
+  let text = "";
+  const stream = countStream(asking, (content) => (text += content));
+  for await (const chunk of answer.body as unknown as AsyncIterable<Uint8Array>) stream.push(chunk);
+  stream.end();
   return text;
 }
 
-/** One answer from whichever AI the person chose. `quick` is for short answers where long thinking is waste. */
-export async function complete(ai: EngineAi, messages: Msg[], o: { signal?: AbortSignal; quick?: boolean } = {}): Promise<string> {
-  if (ai === "claude" || ai === "claude-custom") return askClaude(messages, ai === "claude-custom", o.signal);
-  if (ai === "chatgpt") return askCodex(messages, o.signal);
-  const { url, key } = await endpoint(ai);
-  const body = {
-    model: await modelName(ai),
-    messages,
-    ...(ai === "qwen" && { reasoning_effort: o.quick ? "off" : "low", temperature: 0.4 }),
-  };
-  return askServer(url, key, body, o.signal);
+/**
+ * One answer from whichever AI the person chose. `need` is for answers that
+ * long thinking would be wasted on; `watch` lets a run show the words arriving.
+ */
+export async function complete(ai: EngineAi, messages: Msg[], o: { signal?: AbortSignal; need?: Need; watch?: Session } = {}): Promise<string> {
+  // The engine asks again after a failure; by then another model would answer in the place of the one that was picked.
+  if (o.watch?.over) throw new Error(o.watch.over);
+  const asking = o.watch ? startAsking(o.watch) : undefined;
+  const made = o.watch?.made;
+  try {
+    if (ai === "claude" || ai === "claude-custom") return await politely(ai, o.watch, o.signal, () => askClaude(messages, ai === "claude-custom", o.signal, o.need, made));
+    if (ai === "chatgpt") return await politely(ai, o.watch, o.signal, () => askCodex(messages, o.signal, o.need, made));
+    if (ai === "antigravity") return await politely(ai, o.watch, o.signal, () => askAntigravity(messages, o.signal, o.need, made));
+    const { model, effort } = await askingWith(ai, o.need, made);
+    if (ai === "opencode") return await politely(ai, o.watch, o.signal, () => askOpencode(messages, model, effort, o.signal));
+    if (ai === "qwen") return await askServer(QWEN, undefined, { model, messages, reasoning_effort: o.need === "least" ? "off" : effort || "low", temperature: 0.4 }, o.signal, asking);
+    const s = await settings();
+    const [url, key] = [addressOf(ai, s), s.keys?.[ai]];
+    if (!url || (!key && ai !== "api")) throw new Error(`${ai === "api" ? "No address is saved" : `No key for ${SERVICES[ai].name} is saved`}. Add one in the menu beside Send.`);
+    if (!model) throw new Error("Pick a model in the menu beside Send.");
+    if (ai === "anthropic") return await politely(ai, o.watch, o.signal, () => askAnthropic(key!, model, effort, messages, o.signal, asking));
+    return await politely(ai, o.watch, o.signal, () => askServer(url, key, { model, messages, ...(effort && { reasoning_effort: effort }) }, o.signal, asking));
+  } catch (error) {
+    if (o.watch && (error as Error).message.includes(NOT_OFFERED)) o.watch.over = (error as Error).message;
+    throw error;
+  } finally {
+    if (o.watch && o.watch.asking === asking) o.watch.asking = undefined;
+  }
 }
 
 /** The JSON object in an answer, past any thinking and code fences. */

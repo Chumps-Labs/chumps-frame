@@ -4,6 +4,22 @@ import type { Storyboard } from "@/film/types";
 
 const at = (name: string) => timestamp(name, { withTimezone: true, mode: "string" }).notNull().defaultNow();
 
+/** Films that belong together, and what every one of them should know. */
+export const projects = pgTable(
+  "projects",
+  {
+    id: text("id").primaryKey(),
+    visitor: text("visitor").notNull(),
+    name: text("name").notNull(),
+    notes: text("notes").notNull().default(""),
+    pictures: jsonb("pictures").$type<PictureRef[]>().notNull().default([]),
+    archived: boolean("archived").notNull().default(false),
+    createdAt: at("created_at"),
+    updatedAt: at("updated_at"),
+  },
+  (table) => [index("projects_visitor_idx").on(table.visitor, table.name)],
+);
+
 /** One conversation and the film that comes out of it. */
 export const films = pgTable(
   "films",
@@ -14,6 +30,10 @@ export const films = pgTable(
     name: text("name").notNull(),
     style: text("style").notNull(),
     format: text("format").notNull(),
+    pinned: boolean("pinned").notNull().default(false),
+    archived: boolean("archived").notNull().default(false),
+    /** Films stay when their project goes. */
+    project: text("project_id").references(() => projects.id, { onDelete: "set null" }),
     createdAt: at("created_at"),
     updatedAt: at("updated_at"),
   },

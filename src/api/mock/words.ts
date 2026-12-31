@@ -53,7 +53,8 @@ const NOT_NAMES = new Set(
   `i we it this that the a an our my your they he she you make create launch film video please show add use start end open close
    with for and but so if when in on at to monday tuesday wednesday thursday friday saturday sunday today tomorrow january february
    march april may june july august september october november december no yes hi hello hey can could should would its it's what who how why
-   new app ios android mac windows web ai api draw sew print build pour machine now just there here every each all some meet introducing`
+   new app ios android mac windows web ai api draw sew print build pour machine now just there here every each all some meet introducing
+   act acting imagine design write generate produce objective role goal task context style premium product motion graphics`
     .split(/\s+/)
     .filter(Boolean),
 );
@@ -62,7 +63,6 @@ const NOT_NAMES = new Set(
 const WORD = "[A-Z0-9](?:[\\w&'’+-]|\\.(?=\\w))*";
 const NAME = `(?<name>${WORD}(?:\\s+${WORD}){0,2})`;
 const NAME_AFTER = [
-  `(?:[Cc]alled|[Nn]amed)\\s+["“]?(?<name>(?:[\\w&'’+-]|\\.(?=\\w))+(?:\\s+${WORD})?)`,
   `(?:[Mm]eet|[Ii]ntroducing|[Aa]nnounc(?:e|ing)|[Ll]aunch(?:ing)?|[Ff]or|[Aa]bout|[Oo]f)\\s+(?:(?:our|my|the|a|an)\\s+)?(?:new\\s+)?(?:(?:app|product|tool|startup|site|game)\\s+)?["“]?${NAME}`,
   `(?:^|[.!?]\\s+|\\n)["“]?${NAME}["”]?\\s+(?:is|helps|lets|makes|turns|gives|keeps|shows|finds|sends|tracks|builds|counts|does|has|now|can|will|replaces|connects|plans|reads|writes|runs)\\b`,
   `(?:^|[.!?]\\s+|\\n)["“]?${NAME}["”]?\\s*[,:–—-]\\s+(?:an?|the|your|our)\\s`,
@@ -71,7 +71,42 @@ const NAME_AFTER = [
   `(?:^|\\s)(?!(?:in|at|from|near|to|on|by|until|since)\\s)[a-z'’]+,?\\s+["“]?${NAME}`,
 ].map((pattern) => new RegExp(pattern));
 
+/** "Product name - Nimbus", as people fill in a form. A blank still in its brackets is not a name. */
+const NAMED = /(?:^|\n)[\s*•-]*(?:(?:product|brand|app|company|project)(?:['’]s)?\s+)?name\s*(?:[:=–—-]|is)\s*["“]?([^\n\[\]"”,;]{2,40}?)["”]?\s*(?=$|\n|[,;]|\.\s)/gi;
+
+const CALLED = /\b(?:called|named)\s+(["“]?)((?:[^\s.,;:!?"“”()]|\.(?=\w))+(?:[^\S\n]+(?:[^\s.,;:!?"“”()]|\.(?=\w))+)*)/gi;
+/** The words that end a name typed without capitals: "called fire drop and make it loud". */
+const NAME_ENDS = new Set(
+  `and or but so that which who whose with without for to in on at from by of as is are was it its it's this the a an my our your
+   helps lets makes turns gives keeps shows finds sends tracks builds counts does has can will replaces connects plans reads writes runs
+   make please pls show use add keep launch launching film video ad about where when while like because just short quick`
+    .split(/\s+/)
+    .filter(Boolean),
+);
+const isBig = (word = "") => /^[A-Z0-9]/.test(word);
+
+/** What follows "called" or "named", up to where the sentence goes on: at most three words, or all of it in quotes. */
+function calledIn(text: string): string {
+  const found = [...text.matchAll(CALLED)].at(-1);
+  if (!found) return "";
+  const words = found[2].split(/\s+/);
+  if (found[1]) return words.join(" ");
+  const name: string[] = [];
+  for (const [i, word] of words.entries()) {
+    const joins = isBig(words[0]) && /^(?:and|of|the|&)$/i.test(word) && isBig(words[i + 1]);
+    const length = /^\d+$/.test(word) && /^(?:s|secs?|seconds?|mins?|minutes?)$/i.test(words[i + 1] ?? "");
+    if (i && !joins && (NAME_ENDS.has(word.toLowerCase()) || length || /^\d+(?:s|sec|min)$/i.test(word) || name.length >= 3)) break;
+    name.push(word);
+  }
+  return name.join(" ");
+}
+
 export function findName(text: string): string {
+  // The last one said counts: it answers the question.
+  const said = [...text.matchAll(NAMED)].at(-1)?.[1]?.trim();
+  if (said) return said;
+  const called = calledIn(text);
+  if (called && !NOT_NAMES.has(called.toLowerCase())) return called;
   for (const pattern of NAME_AFTER) {
     const found = text.match(pattern)?.groups?.name?.replace(/[.,;:'’"”]+$/, "") ?? "";
     const words = found.split(/\s+/);

@@ -1,4 +1,12 @@
-import type { FilmChange } from "@/api/types";
+import type { FilmChange, ProjectChange } from "@/api/types";
+
+export interface NewFilm {
+  id: string;
+  name: string;
+  style: string;
+  format: string;
+  project?: string;
+}
 
 /**
  * Where films are saved. Plain files on this computer by default, so nothing
@@ -17,8 +25,17 @@ export function visitorOf(request: Request): string | null {
 }
 
 export const listFilms = async (visitor: string) => (await store()).listFilms(visitor);
-export const createFilm = async (visitor: string, film: { id: string; name: string; style: string; format: string }) =>
-  (await store()).createFilm(visitor, film);
+export const createFilm = async (visitor: string, film: NewFilm) => (await store()).createFilm(visitor, film);
 export const readFilm = async (visitor: string, id: string) => (await store()).readFilm(visitor, id);
 /** Save whatever changed. Returns false when the film is not this visitor's. */
 export const changeFilm = async (visitor: string, id: string, change: FilmChange) => (await store()).changeFilm(visitor, id, change);
+/** Gone for good, with what the engine made for it. */
+export const deleteFilm = async (visitor: string, id: string) => (await store()).deleteFilm(visitor, id);
+/** A second film that begins where this one stands, with files of its own. */
+export const copyFilm = async (visitor: string, id: string, as: string) => (await store()).copyFilm(visitor, id, as);
+
+export const listProjects = async (visitor: string) => (await store()).listProjects(visitor);
+export const createProject = async (visitor: string, project: { id: string; name: string; notes: string; pictures: { id: string; data: string }[] }) => (await store()).createProject(visitor, project);
+export const changeProject = async (visitor: string, id: string, change: ProjectChange) => (await store()).changeProject(visitor, id, change);
+/** The project goes; its films stay, on their own. */
+export const deleteProject = async (visitor: string, id: string) => (await store()).deleteProject(visitor, id);

@@ -1,5 +1,6 @@
 import type { Format, StyleId } from "@/presets/styles";
 import type { Frame, Storyboard } from "@/film/types";
+import type { AiId } from "./studioTypes";
 
 /** Shapes shared by the dashboard, the browser client and the server. */
 
@@ -9,7 +10,28 @@ export interface Film {
   style: StyleId;
   format: Format;
   updatedAt: string;
+  /** Kept at the top of the list. */
+  pinned?: boolean;
+  /** Put away: out of the list, not deleted. */
+  archived?: boolean;
+  /** The project it belongs to, if any. */
+  project?: string;
 }
+
+/** Films that belong together, such as all films for one brand. What it holds is told to every new film in it. */
+export interface Project {
+  id: string;
+  name: string;
+  /** What every film in it should know: the product, who it is for, words to use or avoid. */
+  notes: string;
+  /** Pictures of the product that every new film in it starts with. */
+  pictures: PictureRef[];
+  archived?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ProjectChange = Partial<Pick<Project, "name" | "notes" | "pictures" | "archived">>;
 
 /** "product" shows up in the film. "look" only steers how it looks. */
 export type Use = "product" | "look";
@@ -45,7 +67,7 @@ export interface FileInfo {
 }
 
 export type MessageBody =
-  | { type: "you"; text: string; attachmentIds: string[]; style: StyleId; format: Format }
+  | { type: "you"; text: string; attachmentIds: string[]; style: StyleId; format: Format; /** The AI it was sent to. */ ai?: AiId }
   | { type: "say"; text: string }
   | { type: "progress"; steps: Step[] }
   | { type: "storyboard"; versionId: string }
@@ -75,6 +97,10 @@ export interface FilmRecord {
 }
 
 export interface FilmChange {
+  pinned?: boolean;
+  archived?: boolean;
+  /** null takes it out of its project. */
+  project?: string | null;
   name?: string;
   style?: StyleId;
   format?: Format;

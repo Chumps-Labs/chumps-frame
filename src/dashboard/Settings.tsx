@@ -25,6 +25,8 @@ const KEYS: { keys: [string, string][]; does: string }[] = [
   { keys: [["Shift", "Shift"], ["Enter", "Enter"]], does: "New line" },
   { keys: [["/", "/"]], does: "Go to the message box" },
   { keys: [["Ctrl", "Control"], ["B", "b"]], does: "Show or hide the sidebar" },
+  { keys: [["Ctrl", "Control"], ["K", "k"]], does: "Search your films" },
+  { keys: [["F2", "F2"]], does: "Rename the film or project you are on" },
   { keys: [["Esc", "Escape"]], does: "Close" },
 ];
 

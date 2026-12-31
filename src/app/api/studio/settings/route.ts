@@ -14,6 +14,6 @@ export async function POST(request: Request) {
   if (refused) return refused;
   const body = settingsShape.safeParse(await request.json().catch(() => null));
   if (!body.success) return Response.json({ error: "Check the address: it should start with https://" }, { status: 400 });
-  await saveSettings(body.data);
-  return Response.json(await readSettings());
+  const problem = await saveSettings(body.data);
+  return problem ? Response.json({ error: problem }, { status: 422 }) : Response.json(await readSettings());
 }

@@ -1,4 +1,4 @@
-import type { HouseStyleId } from "@/presets/styles";
+import { houseStyleFor, type HouseStyleId } from "@/presets/styles";
 import { clamp, ease, jitter, lerp, noise, type Box, type Picture, type Stage } from "./stage";
 import type { Look, Storyboard, TypeVoice } from "./types";
 
@@ -928,7 +928,7 @@ export const DEFAULT_LOOK: Look = {
 const customs = new Map<string, Kit>();
 
 export function kitFor(board: Storyboard, style = board.style): Kit {
-  if (style !== "custom") return HOUSE[style];
+  if (style !== "custom") return HOUSE[houseStyleFor(style)];
   const look = board.look ?? DEFAULT_LOOK;
   const key = JSON.stringify(look);
   let kit = customs.get(key);

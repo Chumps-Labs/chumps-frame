@@ -1,7 +1,9 @@
 // Starts what Chumps Frame needs on this computer: the Chumps Motion engine and the app.
+// The app runs as it is built, not in Next's developer mode: that watches the whole folder, where the app also keeps its films and
+// logs, so every line it wrote reloaded the page. Developers who want it: npm run local -- --dev
 // The Qwen model server is started only on request (--qwen), with its own start and stop scripts.
 import { spawn, spawnSync } from 'node:child_process';
-import { createWriteStream, existsSync, mkdirSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,19 +46,48 @@ async function wait(url, child, limit = 180_000) {
   throw new Error(`Timed out waiting for ${url}`);
 }
 
-function start(name, args, env, cwd) {
+let stopping = false;
+/** Runs a service, and runs it again if it ends by itself: a film that was being made goes on from what is already done. */
+function start(name, args, env, cwd, ended = []) {
   const log = createWriteStream(join(local, `${name}.log`), { flags: 'a' });
   const child = spawn(process.execPath, args, { cwd, env: { ...process.env, ...env }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   children.push(child);
+  const began = Date.now();
   child.stdout.pipe(log, { end: false });
   child.stderr.pipe(log, { end: false });
-  child.on('exit', (code) => console.log(`${name} stopped (${code})`));
+  child.on('exit', (code) => {
+    if (stopping) return;
+    log.write(`\n${new Date().toISOString()} ${name} ended by itself with ${code} (0x${(code ?? 0).toString(16)}) after ${Math.round((Date.now() - began) / 1000)} s\n`);
+    children.splice(children.indexOf(child), 1);
+    // One that ends at once, or again and again, has a fault that starting it does not cure.
+    const lately = [...ended, Date.now()].filter((at) => Date.now() - at < 10 * 60_000);
+    if (Date.now() - began < 5000 || lately.length > 5) return console.log(`${name} stopped (${code}); the reason is in ${join(local, `${name}.log`)}`);
+    console.log(`${name} stopped (${code}); starting it again`);
+    setTimeout(() => !stopping && start(name, args, env, cwd, lately), 1000);
+  });
   return child;
+}
+
+/** The latest change to anything the app is built from. */
+function newest(path) {
+  const about = statSync(path, { throwIfNoEntry: false });
+  if (!about) return 0;
+  if (!about.isDirectory()) return about.mtimeMs;
+  return readdirSync(path).reduce((latest, name) => Math.max(latest, newest(join(path, name))), 0);
+}
+const SOURCES = ['src', 'public', 'package.json', 'package-lock.json', 'next.config.ts', 'postcss.config.mjs', 'tsconfig.json'];
+const next = join(root, 'node_modules/next/dist/bin/next');
+
+/** Builds the app when it was never built or its code has changed since. */
+function build() {
+  const built = newest(join(root, '.next/BUILD_ID'));
+  if (built && built > Math.max(...SOURCES.map((name) => newest(join(root, name))))) return;
+  console.log('Preparing the app after a change (about half a minute)…');
+  if (spawnSync(process.execPath, [next, 'build'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true }).status !== 0) throw new Error('The app could not be built; the reason is above.');
 }
 
 const script = (file) => spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(qwenScripts, file)], { stdio: 'inherit' });
 
-let stopping = false;
 function stop() {
   if (stopping) return;
   stopping = true;
@@ -79,14 +110,17 @@ async function main() {
   }
   let engine;
   if (!(await up(`${engineURL}/v1`))) {
-    engine = start('motion', ['apps/cli/src/main.ts', 'serve', '--port', String(enginePort)], {
+    // What ended it, if it ends by a fault of its own, is written beside the logs.
+    engine = start('motion', ['--report-on-fatalerror', '--report-uncaught-exception', `--report-directory=${local}`, 'apps/cli/src/main.ts', 'serve', '--port', String(enginePort)], {
       MGS_HOME: process.env.MGS_HOME || join(local, 'motion'),
       ...(existsSync(chrome) && { MGS_CHROME: chrome }),
     }, engineRepo);
   }
   let frame;
   if (!(await up(`${frameURL}/api/health`))) {
-    frame = start('frame', [join(root, 'node_modules/next/dist/bin/next'), 'dev', '--hostname', '127.0.0.1', '--port', String(framePort)], {}, root);
+    const dev = process.argv.includes('--dev');
+    if (!dev) build();
+    frame = start('frame', [next, dev ? 'dev' : 'start', '--hostname', '127.0.0.1', '--port', String(framePort)], {}, root);
   }
   await Promise.all([wait(`${engineURL}/v1`, engine), wait(`${frameURL}/api/health`, frame)]);
   console.log(`\nChumps Frame is ready: ${frameURL}/films`);
