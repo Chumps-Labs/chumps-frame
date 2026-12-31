@@ -1,6 +1,6 @@
 # Chumps Frame
 
-The chat app for [Chumps Motion](https://github.com/ParthVarekar/Motion_Graphics). Describe your product, paste its link or add screenshots, and an AI plans a launch film. The engine draws the storyboard, you edit it, and it renders the MP4 with sound.
+The chat app for [Chumps Motion](https://github.com/Chumps-Labs/Motion_Graphics). Describe your product, paste its link or add screenshots, and an AI plans a launch film. The engine draws the storyboard, you edit it, and it renders the MP4 with sound.
 
 You choose who plans it: a free model on your own computer, your Claude or ChatGPT plan, or any API key.
 
